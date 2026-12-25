@@ -1,3 +1,26 @@
+# dependencies
 node_modules
+
+# next.js build output (also the side-by-side test build folders, .next-test etc.)
 .next
+.next-*
+out
 next-env.d.ts
+
+# secrets / local config - never commit. Copy .env.example to .env.local
+.env
+.env.*
+!.env.example
+
+# misc
+*.tsbuildinfo
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db
+.vscode
+.idea
+.vercel
+
+# deployment blueprint (kept local)
+render.yaml

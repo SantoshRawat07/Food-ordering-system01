@@ -1,10 +1,9 @@
-import path from 'node:path';
 import type { NextConfig } from 'next';
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   distDir: process.env.NEXT_DIST_DIR || '.next', // lets a second copy run side by side for testing
-  turbopack: { root: path.resolve(process.cwd(), '..') },
+  turbopack: { root: process.cwd() }, // this folder is self-contained (own node_modules / lockfile)
   // allow phones on the café Wi-Fi to load the dev server
   poweredByHeader: false,
   async headers() {
