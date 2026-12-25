@@ -1,5 +1,7 @@
 'use client';
 
+import { PasswordInput } from '@/components/ui/PasswordInput';
+import { useFeedback } from '@/lib/feedback';
 import { useCallback, useEffect, useState } from 'react';
 import { KeyRound, Loader2, Pencil, Plus, ShieldCheck, Trash2, UserRound } from 'lucide-react';
 import { api } from '@/lib/api';
@@ -11,6 +13,7 @@ import { ErrorBox } from '@/components/ui';
 interface User { id: string; username: string; name: string; role: 'admin' | 'staff'; active: boolean; createdAt: string }
 
 export default function Team() {
+  const { confirm, toast } = useFeedback();
   const { token, guard, user: me } = useDash();
   const [users, setUsers] = useState<User[] | null>(null);
   const [edit, setEdit] = useState<User | 'new' | null>(null);
@@ -18,15 +21,19 @@ export default function Team() {
   const load = useCallback(() => api<{ users: User[] }>('/admin/users', { token }).then((r) => setUsers(r.users)).catch(guard), [token, guard]);
   useEffect(() => { load(); }, [load]);
 
-  const fail = (e: unknown) => { guard(e); alert((e as Error).message); };
+  const fail = (e: unknown) => { guard(e); toast((e as Error).message, 'error'); };
   const toggle = (u: User) => api(`/admin/users/${u.id}`, { method: 'PUT', body: { active: !u.active }, token }).then(load).catch(fail);
-  const remove = (u: User) => confirm(`Delete the account “${u.username}”?`) && api(`/admin/users/${u.id}`, { method: 'DELETE', token }).then(load).catch(fail);
+  const remove = async (u: User) => {
+    if (!(await confirm({ message: `Delete the account “${u.username}”?` }))) return;
+    api(`/admin/users/${u.id}`, { method: 'DELETE', token }).then(() => { load(); toast(`Account “${u.username}” deleted`); }).catch(fail);
+  };
 
   return (
     <div className="mx-auto max-w-4xl">
       <PageHead title="Team & access" subtitle="Admins see everything. Staff run orders, tables and the gallery.">
         <button className="btn-primary" onClick={() => setEdit('new')}><Plus className="size-4" />Add account</button>
       </PageHead>
+      <p className="mb-3 flex gap-2 rounded-2xl bg-coffee-50 px-4 py-3 text-sm text-coffee-900"><KeyRound className="mt-0.5 size-4 shrink-0 text-coffee-600" /><span>Passwords are stored encrypted, so nobody (not even an admin) can read an existing one. To help someone who forgot theirs, press <b>Edit</b> and use <b>Generate</b>: you can show and copy the new password to give them, and they must choose their own at next sign-in.</span></p>
       <div className="card overflow-hidden">
         <ul className="divide-y divide-coffee-50">
           {(users ?? []).map((u) => (
@@ -39,7 +46,7 @@ export default function Team() {
               <span className={`hidden items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold sm:inline-flex ${u.role === 'admin' ? 'bg-amber-100 text-amber-800' : 'bg-sky-100 text-sky-800'}`}>{u.role === 'admin' ? <ShieldCheck className="size-3.5" /> : <UserRound className="size-3.5" />}{u.role}</span>
               <Switch checked={u.active} onChange={() => toggle(u)} label={`${u.username} active`} />
               <button className="grid size-9 place-items-center rounded-lg text-coffee-700 hover:bg-coffee-50" onClick={() => setEdit(u)} aria-label={`Edit ${u.username}`}><Pencil className="size-4" /></button>
-              <button className="grid size-9 place-items-center rounded-lg text-red-600 hover:bg-red-50 disabled:opacity-30" disabled={u.id === me.id} onClick={() => remove(u)} aria-label={`Delete ${u.username}`}><Trash2 className="size-4" /></button>
+              <button className="grid size-9 place-items-center rounded-lg bg-red-50 text-red-600 hover:bg-red-100 disabled:opacity-30" disabled={u.id === me.id} onClick={() => remove(u)} aria-label={`Delete ${u.username}`}><Trash2 className="size-4" /></button>
             </li>
           ))}
           {!users && <li className="py-14 text-center text-stone-500">Loading…</li>}
@@ -81,8 +88,8 @@ function UserForm({ user, token, guard, onClose, onSaved }: { user: User | null;
             ))}
           </div>
         </Field>
-        <Field label={user ? 'New password (leave empty to keep)' : 'Password'} hint="At least 8 characters. They will choose their own at first sign-in.">
-          <div className="relative"><KeyRound className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-coffee-600/60" /><input className="input !pl-9" type="password" autoComplete="new-password" required={!user} minLength={6} value={password} onChange={(e) => setPassword(e.target.value)} /></div>
+        <Field label={user ? 'New password (leave empty to keep)' : 'Password'} hint="At least 8 characters. Use Generate for a strong one — you can show it and copy it to give to them. They choose their own at first sign-in.">
+          <PasswordInput value={password} onChange={setPassword} required={!user} minLength={8} generate />
         </Field>
         {error && <ErrorBox>{error}</ErrorBox>}
         <div className="flex gap-2">

@@ -1,5 +1,6 @@
 'use client';
 
+import { isValidPhone, PHONE_ERROR } from '@/lib/phone';
 import { useEffect, useState, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import { Loader2, Minus, NotebookPen, Plus, ShoppingBag, Smartphone, X } from 'lucide-react';
@@ -8,13 +9,13 @@ import { useCafe } from '@/lib/cafe';
 import { FoodIcon } from '@/lib/icons';
 import { getCustomer, rememberOrder, saveCustomer } from '@/lib/session';
 import type { Order } from '@/lib/types';
-import { ErrorBox } from './ui';
+import { ErrorBox } from '@/components/ui';
 
 export interface CustomerForm { name: string; phone: string; note: string }
 
 export function useCustomerForm() {
   const [form, setForm] = useState<CustomerForm>({ name: '', phone: '', note: '' });
-  useEffect(() => { setForm((f) => ({ ...f, ...getCustomer() })); }, []);
+  useEffect(() => { const c = getCustomer(); setForm((f) => ({ ...f, ...c, phone: c.phone.replace(/\D/g, '').slice(-10) })); }, []);
   return [form, setForm] as const;
 }
 
@@ -24,10 +25,10 @@ export function usePlaceOrder() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  async function place(extra: { type: 'dine-in' | 'preorder'; tableId: number; tableKey?: string; arrivalAt?: string; pay?: { when: 'now' | 'later'; method?: 'card' | 'wallet' } }, form: CustomerForm) {
+  async function place(extra: { type: 'dine-in' | 'preorder'; tableId: number; tableKey?: string; arrivalAt?: string; atCafe?: boolean; pay?: { when: 'now' | 'later'; method?: 'card' | 'wallet' } }, form: CustomerForm) {
     setError(null);
     if (!form.name.trim()) return setError('Please enter your name.');
-    if (!/^\+?[0-9][0-9\s-]{6,17}$/.test(form.phone.trim())) return setError('Enter a valid mobile number — we text you when your food is ready.');
+    if (!isValidPhone(form.phone.trim())) return setError(PHONE_ERROR);
     setBusy(true);
     try {
       const order = await api<Order>('/orders', {
@@ -115,7 +116,8 @@ export function CheckoutPanel(props: {
               </label>
               <label className="block">
                 <span className="label flex items-center gap-1"><Smartphone className="size-3.5" />Mobile number (for the “ready” text)</span>
-                <input className="input" type="tel" inputMode="tel" autoComplete="tel" value={props.form.phone} onChange={set('phone')} placeholder="e.g. 98XXXXXXXX" required />
+                <input className="input" type="tel" inputMode="numeric" autoComplete="tel" value={props.form.phone} onChange={(e) => props.onForm({ ...props.form, phone: e.target.value.replace(/\D/g, '').slice(0, 10) })} placeholder="98XXXXXXXX" maxLength={10} pattern="9[78][0-9]{8}" title="10 digits, starting with 97 or 98" aria-invalid={props.form.phone.length > 0 && !isValidPhone(props.form.phone)} required />
+                {props.form.phone.length > 0 && !isValidPhone(props.form.phone) && <span className="mt-1 block text-xs text-red-600">{PHONE_ERROR}</span>}
               </label>
               <label className="block">
                 <span className="label flex items-center gap-1"><NotebookPen className="size-3.5" />Anything else? (optional)</span>

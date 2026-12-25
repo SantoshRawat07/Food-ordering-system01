@@ -4,7 +4,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
-  Armchair, BarChart3, BellRing, ChefHat, ClipboardList, Coffee, History, Images, LayoutDashboard, KeyRound, LayoutGrid, LogOut, Menu as MenuIcon,
+  Armchair, BarChart3, BellRing, ChefHat, ClipboardList, Coffee, History, Images, LayoutDashboard, KeyRound, LayoutGrid, LogOut, Menu as MenuIcon, ReceiptText,
   MessageSquareText, QrCode, Settings, Star, UsersRound, UtensilsCrossed, X,
 } from 'lucide-react';
 import { useCafe } from '@/lib/cafe';
@@ -24,6 +24,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const operate: NavItem[] = [
     { href: '/dashboard', label: 'Overview', icon: isAdmin ? BarChart3 : LayoutDashboard },
     { href: '/dashboard/orders', label: 'Live orders', icon: ClipboardList, badge: pending },
+    { href: '/dashboard/sales', label: 'Sales & history', icon: ReceiptText },
     { href: '/dashboard/tables', label: 'Tables', icon: Armchair },
     { href: '/dashboard/feedback', label: 'Feedback', icon: Star },
     { href: '/dashboard/messages', label: 'Messages', icon: MessageSquareText },

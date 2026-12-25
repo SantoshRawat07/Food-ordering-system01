@@ -1,46 +1,21 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { Clock, LayoutGrid, Leaf, List, Minus, Plus, Search, Sparkles, X } from 'lucide-react';
-import { imageSrc } from '@/lib/api';
+import { Clock, Flame, LayoutGrid, Leaf, List, Minus, Plus, Search, Sparkles, X } from 'lucide-react';
 import { useCafe } from '@/lib/cafe';
 import { FoodIcon } from '@/lib/icons';
 import type { MenuItem } from '@/lib/types';
-
-const TILE: Record<string, string> = {
-  coffee: 'bg-amber-100 text-amber-900', tea: 'bg-lime-100 text-lime-800', cold: 'bg-sky-100 text-sky-800',
-  breakfast: 'bg-yellow-100 text-yellow-800', mains: 'bg-orange-100 text-orange-800', snacks: 'bg-red-100 text-red-800',
-  dessert: 'bg-rose-100 text-rose-700',
-};
-
-/** Real photo when we have one, a coloured icon tile otherwise (or if the file is missing). */
-function Thumb({ item, className = '' }: { item: MenuItem; className?: string }) {
-  const [broken, setBroken] = useState(false);
-  if (!item.image || broken) {
-    return (
-      <div className={`grid place-items-center ${TILE[item.category] ?? 'bg-coffee-100 text-coffee-800'} ${className}`}>
-        <FoodIcon name={item.icon} className="size-8" />
-      </div>
-    );
-  }
-  // eslint-disable-next-line @next/next/no-img-element
-  return <img src={imageSrc(item.image)} alt={item.name} loading="lazy" decoding="async" onError={() => setBroken(true)} className={`object-cover ${className}`} />;
-}
-
-function VegMark({ veg }: { veg: boolean }) {
-  return (
-    <span title={veg ? 'Vegetarian' : 'Non-vegetarian'} className={`grid size-5 place-items-center rounded-[5px] border-2 bg-white ${veg ? 'border-green-600' : 'border-red-600'}`}>
-      <span className={`size-2 rounded-full ${veg ? 'bg-green-600' : 'bg-red-600'}`} />
-    </span>
-  );
-}
+import { Thumb, VegMark } from '@/components/ui/FoodBits';
+import { useCartUI } from '@/components/cart/CartUI';
+import { useFeedback } from '@/lib/feedback';
 
 function Qty({ item, overlay = false }: { item: MenuItem; overlay?: boolean }) {
   const { qtyOf, add, dec } = useCafe();
+  const { toast } = useFeedback();
   const qty = qtyOf(item.id);
   if (qty === 0) {
     return (
-      <button onClick={() => add(item.id)} className={`inline-flex items-center gap-1 rounded-full bg-coffee-900 px-3.5 py-2 text-sm font-semibold text-white shadow-md transition hover:bg-coffee-700 active:scale-95 ${overlay ? '' : ''}`} aria-label={`Add ${item.name}`}>
+      <button onClick={() => { add(item.id); toast(`${item.name} added to cart`); }} className={`inline-flex items-center gap-1 rounded-full bg-coffee-900 px-3.5 py-2 text-sm font-semibold text-white shadow-md transition hover:bg-coffee-700 active:scale-95 ${overlay ? '' : ''}`} aria-label={`Add ${item.name}`}>
         <Plus className="size-4" />Add
       </button>
     );
@@ -55,13 +30,16 @@ function Qty({ item, overlay = false }: { item: MenuItem; overlay?: boolean }) {
 }
 
 function ItemCard({ item, list }: { item: MenuItem; list: boolean }) {
-  const { money, qtyOf } = useCafe();
+  const { money, qtyOf, menu } = useCafe();
+  const { openItem } = useCartUI();
+  // top seller of its category (only once something has actually sold)
+  const isBest = (item.sold ?? 0) > 0 && menu.filter((m) => m.category === item.category).sort(bySales)[0]?.id === item.id;
   const qty = qtyOf(item.id);
   if (list) {
     return (
       <article className={`card flex items-center gap-3 p-2.5 transition ${qty ? 'ring-2 ring-coffee-500/60' : ''}`}>
-        <Thumb item={item} className="size-20 shrink-0 rounded-2xl" />
-        <div className="min-w-0 flex-1">
+        <button onClick={() => openItem(item)} className="shrink-0" aria-label={`Details of ${item.name}`}><Thumb item={item} className="size-20 rounded-2xl" /></button>
+        <div className="min-w-0 flex-1 cursor-pointer" onClick={() => openItem(item)}>
           <div className="flex items-center gap-2"><VegMark veg={item.veg} /><h3 className="truncate font-semibold leading-tight">{item.name}</h3></div>
           <p className="mt-0.5 line-clamp-1 text-xs text-stone-500">{item.desc}</p>
           <p className="mt-1 text-sm font-bold text-coffee-700">{money(item.price)} <span className="ml-1 text-[11px] font-medium text-stone-400">· {item.prep} min</span></p>
@@ -72,13 +50,13 @@ function ItemCard({ item, list }: { item: MenuItem; list: boolean }) {
   }
   return (
     <article className={`card group flex flex-col overflow-hidden transition hover:-translate-y-0.5 hover:shadow-lg ${qty ? 'ring-2 ring-coffee-500/60' : ''}`}>
-      <div className="relative aspect-[5/4] overflow-hidden bg-coffee-50">
+      <div className="relative aspect-[5/4] cursor-pointer overflow-hidden bg-coffee-50" onClick={() => openItem(item)} role="button" tabIndex={0} aria-label={`Details of ${item.name}`} onKeyDown={(e) => e.key === 'Enter' && openItem(item)}>
         <Thumb item={item} className="size-full transition duration-500 group-hover:scale-105" />
-        <div className="absolute left-2.5 top-2.5 flex items-center gap-1.5"><VegMark veg={item.veg} />{item.popular && <span className="inline-flex items-center gap-1 rounded-full bg-white/95 px-2 py-0.5 text-[11px] font-bold text-coffee-800 shadow"><Sparkles className="size-3 text-amber-500" />Popular</span>}</div>
+        <div className="absolute left-2.5 top-2.5 flex items-center gap-1.5"><VegMark veg={item.veg} />{(item.popular || isBest) && <span className="inline-flex items-center gap-1 rounded-full bg-white/95 px-2 py-0.5 text-[11px] font-bold text-coffee-800 shadow"><Sparkles className="size-3 text-amber-500" />{isBest ? 'Best seller' : 'Popular'}</span>}</div>
         <span className="absolute bottom-2.5 left-2.5 inline-flex items-center gap-1 rounded-full bg-black/55 px-2 py-0.5 text-[11px] font-medium text-white backdrop-blur"><Clock className="size-3" />{item.prep} min</span>
       </div>
       <div className="flex flex-1 flex-col p-3 sm:p-3.5">
-        <h3 className="text-base leading-tight sm:text-lg">{item.name}</h3>
+        <h3 className="cursor-pointer text-base leading-tight sm:text-lg" onClick={() => openItem(item)}>{item.name}</h3>
         <p className="mt-1 line-clamp-2 text-xs leading-snug text-stone-500 sm:text-[13px]">{item.desc}</p>
         <div className="mt-auto flex flex-wrap items-center justify-between gap-2 pt-3">
           <span className="font-display text-base text-coffee-700 sm:text-lg">{money(item.price)}</span>
@@ -89,8 +67,12 @@ function ItemCard({ item, list }: { item: MenuItem; list: boolean }) {
   );
 }
 
+/** Most sold first; the café's own "popular" flag breaks ties (and ranks items before anything has sold). */
+const bySales = (a: MenuItem, b: MenuItem) => (b.sold ?? 0) - (a.sold ?? 0) || Number(b.popular) - Number(a.popular);
+
 export function MenuBrowser({ cols = 'lg:grid-cols-3 xl:grid-cols-4' }: { cols?: string }) {
-  const { menu, categories } = useCafe();
+  const { menu, categories, money } = useCafe();
+  const { openItem } = useCartUI();
   const [cat, setCat] = useState<string>('all');
   const [q, setQ] = useState('');
   const [vegOnly, setVegOnly] = useState(false);
@@ -102,8 +84,12 @@ export function MenuBrowser({ cols = 'lg:grid-cols-3 xl:grid-cols-4' }: { cols?:
   }, [menu, cat, q, vegOnly]);
 
   const groups = useMemo(
-    () => categories.map((c) => ({ c, list: items.filter((i) => i.category === c.id) })).filter((g) => g.list.length),
+    () => categories.map((c) => ({ c, list: items.filter((i) => i.category === c.id).sort(bySales) })).filter((g) => g.list.length),
     [categories, items],
+  );
+  const best = useMemo(
+    () => categories.map((c) => ({ c, top: menu.filter((m) => m.category === c.id && (!vegOnly || m.veg)).sort(bySales)[0] })).filter((x) => x.top),
+    [categories, menu, vegOnly],
   );
   const countIn = (id: string) => menu.filter((m) => (!vegOnly || m.veg) && m.category === id).length;
 
@@ -133,6 +119,27 @@ export function MenuBrowser({ cols = 'lg:grid-cols-3 xl:grid-cols-4' }: { cols?:
           ))}
         </div>
       </div>
+
+      {cat === 'all' && !q.trim() && best.length > 0 && (
+        <div className="mt-6">
+          <h2 className="mb-3 flex items-center gap-2 text-2xl text-coffee-900 lg:text-3xl"><Flame className="size-6 text-amber-500" />Best sellers<span className="font-sans text-sm font-medium text-stone-400">top picks in each category</span></h2>
+          <div className="no-scrollbar -mx-5 flex gap-3 overflow-x-auto px-5 pb-2 md:-mx-8 md:px-8">
+            {best.map(({ c, top }) => (
+              <article key={c.id} className="card w-44 shrink-0 overflow-hidden sm:w-52">
+                <button onClick={() => openItem(top)} className="relative block aspect-[5/4] w-full overflow-hidden bg-coffee-50" aria-label={`Details of ${top.name}`}>
+                  <Thumb item={top} className="size-full" />
+                  <span className="absolute left-2 top-2 rounded-full bg-amber-400 px-2 py-0.5 text-[11px] font-extrabold text-coffee-950 shadow">#1 {c.name}</span>
+                </button>
+                <div className="p-3">
+                  <h3 className="truncate text-base leading-tight">{top.name}</h3>
+                  <p className="text-xs text-stone-500">{(top.sold ?? 0) > 0 ? `${top.sold} sold` : 'Café favourite'}</p>
+                  <div className="mt-2 flex items-center justify-between gap-2"><span className="font-display text-coffee-700">{money(top.price)}</span><Qty item={top} /></div>
+                </div>
+              </article>
+            ))}
+          </div>
+        </div>
+      )}
 
       <div className="mt-6 space-y-10">
         {groups.map(({ c, list: gl }) => (

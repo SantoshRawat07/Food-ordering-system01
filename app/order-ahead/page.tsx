@@ -2,13 +2,13 @@
 
 import { Suspense, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { ArrowLeft, ArrowRight, Armchair, CalendarClock, Check, ChefHat, Clock, CreditCard, Minus, Plus, ShoppingBag, Soup, Trash2, Wallet, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Armchair, CalendarClock, Check, ChefHat, Clock, CreditCard, MapPin, Minus, Plus, ShoppingBag, Soup, Trash2, Wallet, X } from 'lucide-react';
 import { useCafe } from '@/lib/cafe';
 import { fmtTime, fmtWhen, nextOccurrence, toTimeInput } from '@/lib/format';
 import type { CafeTable } from '@/lib/types';
-import { TablePicker } from '@/components/TablePicker';
-import { MenuBrowser } from '@/components/MenuBrowser';
-import { CheckoutPanel, useCustomerForm, usePlaceOrder } from '@/components/Checkout';
+import { TablePicker } from '@/components/menu/TablePicker';
+import { MenuBrowser } from '@/components/menu/MenuBrowser';
+import { CheckoutPanel, useCustomerForm, usePlaceOrder } from '@/components/cart/Checkout';
 import { Spinner } from '@/components/ui';
 
 const QUICK = [20, 30, 45, 60, 90, 120];
@@ -26,10 +26,9 @@ function Wizard() {
   const [sheet, setSheet] = useState(false);
   const [arrival, setArrival] = useState<Date | null>(null);
   const [custom, setCustom] = useState('');
+  const [atCafe, setAtCafe] = useState(false);
   const [selected, setSelected] = useState<number | null>(preTable);
   const [chosen, setChosen] = useState<CafeTable | null>(null);
-  const [payWhen, setPayWhen] = useState<'now' | 'later'>('later');
-  const [method, setMethod] = useState<'card' | 'wallet'>('card');
   const [form, setForm] = useCustomerForm();
   const { place, busy, error: placeError } = usePlaceOrder();
   const minLead = cfg?.minLeadMinutes ?? 10;
@@ -38,7 +37,7 @@ function Wizard() {
   useEffect(() => { setChosen(null); }, [arrivalIso]);
   useEffect(() => { setArrival(new Date(Math.ceil((Date.now() + 30 * 60000) / 60000) * 60000)); }, []);
 
-  const leadOk = arrival ? (arrival.getTime() - Date.now()) / 60000 >= minLead - 0.5 : false;
+  const leadOk = atCafe || (arrival ? (arrival.getTime() - Date.now()) / 60000 >= minLead - 0.5 : false);
 
   // kitchen estimate for the review panel
   const prep = useMemo(() => {
@@ -51,13 +50,14 @@ function Wizard() {
   if (error) return <p className="p-8 text-center text-red-700">{error}</p>;
   if (!ready) return <Spinner />;
 
-  const quick = (m: number) => { setCustom(''); setArrival(new Date(Math.ceil((Date.now() + m * 60000) / 60000) * 60000)); };
+  const hereNow = () => { setCustom(''); setAtCafe(true); setArrival(new Date()); };
+  const quick = (m: number) => { setAtCafe(false); setCustom(''); setArrival(new Date(Math.ceil((Date.now() + m * 60000) / 60000) * 60000)); };
 
   const summaryInner = (
     <>
                 <div className="flex items-center justify-between">
                   <h2 className="flex items-center gap-2 text-2xl"><ShoppingBag className="size-5 text-coffee-600" />Your order</h2>
-                  {count > 0 && <button onClick={clear} className="inline-flex items-center gap-1 text-xs font-semibold text-stone-500 hover:text-red-700"><Trash2 className="size-3.5" />Clear</button>}
+                  {count > 0 && <button onClick={clear} className="inline-flex items-center gap-1 rounded-full bg-red-50 px-2.5 py-1 text-xs font-semibold text-red-600 hover:bg-red-100"><Trash2 className="size-3.5" />Clear</button>}
                 </div>
                 {lines.length === 0 ? (
                   <div className="mt-6 grid place-items-center gap-2 rounded-2xl bg-coffee-50 px-4 py-10 text-center text-sm text-stone-500">
@@ -98,9 +98,9 @@ function Wizard() {
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src="/foodzero/leaf2.svg" alt="" aria-hidden className="pointer-events-none absolute -right-8 -top-6 hidden w-56 rotate-12 opacity-40 md:block" />
         <div className="relative mx-auto max-w-7xl px-5 pb-16 pt-8 md:px-8 md:pb-16 md:pt-9 lg:pb-24 lg:pt-14">
-          <p className="font-display text-lg text-coffee-300">Order ahead</p>
-          <h1 className="mt-1 max-w-2xl text-3xl leading-tight sm:text-4xl lg:text-6xl">Order your food &amp; reserve a table</h1>
-          <p className="mt-3 max-w-2xl text-white/80">Pick your dishes, choose a table for when you arrive, and pay now or later. We time the kitchen so everything is hot when you walk in.</p>
+          <p className="font-display text-lg text-coffee-300">Reservations</p>
+          <h1 className="mt-1 max-w-2xl text-3xl leading-tight sm:text-4xl lg:text-6xl">Reserve a table &amp; order your food</h1>
+          <p className="mt-3 max-w-2xl text-white/80">Pick your dishes, choose a table for when you arrive, and pay at the end once your food is ready. We time the kitchen so everything is hot when you walk in.</p>
         </div>
       </section>
 
@@ -161,26 +161,34 @@ function Wizard() {
             <h2 className="flex items-center gap-2 text-2xl"><Clock className="size-5 text-coffee-600" />When will you arrive?</h2>
             <div className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-6">
               {QUICK.map((m) => {
-                const active = arrival && !custom && Math.abs((arrival.getTime() - Date.now()) / 60000 - m) < 1.5;
+                const active = !atCafe && arrival && !custom && Math.abs((arrival.getTime() - Date.now()) / 60000 - m) < 1.5;
                 return <button key={m} onClick={() => quick(m)} className={`chip justify-center !py-2.5 ${active ? 'chip-active' : ''}`}>{m < 60 ? `${m} min` : m % 60 === 0 ? `${m / 60} h` : `${Math.floor(m / 60)} h ${m % 60} min`}</button>;
               })}
             </div>
             <div className="mt-3 flex flex-wrap items-center gap-3">
               <label className="text-sm text-stone-600" htmlFor="at">…or an exact time</label>
               <input id="at" type="time" className="input max-w-40" value={custom}
-                onChange={(e) => { setCustom(e.target.value); setArrival(nextOccurrence(e.target.value)); }} min={toTimeInput(new Date())} />
+                onChange={(e) => { setAtCafe(false); setCustom(e.target.value); setArrival(nextOccurrence(e.target.value)); }} min={toTimeInput(new Date())} />
             </div>
             {arrival && (
               <p className={`mt-4 flex items-center gap-2 rounded-2xl px-4 py-2.5 text-sm ${leadOk ? 'bg-coffee-50 text-coffee-900' : 'bg-amber-50 text-amber-800'}`}>
                 <CalendarClock className="size-4 shrink-0" />
-                {leadOk ? <span>Arriving <b>{fmtWhen(arrival)}</b></span> : <span>Please choose a time at least <b>{minLead} minutes</b> from now.</span>}
+                {atCafe ? <span>You’re already in the café — <b>no arrival time needed</b></span> : leadOk ? <span>Arriving <b>{fmtWhen(arrival)}</b></span> : <span>Please choose a time at least <b>{minLead} minutes</b> from now.</span>}
               </p>
             )}
           </div>
 
+          <button onClick={() => (atCafe ? quick(30) : hereNow())} aria-pressed={atCafe} className={`flex w-full items-center justify-between gap-3 rounded-3xl border-2 p-4 text-left transition ${atCafe ? 'border-coffee-600 bg-coffee-50' : 'border-dashed border-coffee-300 bg-white hover:bg-coffee-50'}`}>
+            <span className="flex items-center gap-3">
+              <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-coffee-700 text-white"><MapPin className="size-5" /></span>
+              <span><b className="block text-coffee-900">I’m already in the café</b><span className="text-xs text-stone-600">Skip the arrival time — pick a free table below and we start cooking now.</span></span>
+            </span>
+            <span className={`grid size-6 shrink-0 place-items-center rounded-full ${atCafe ? 'bg-coffee-600 text-white' : 'border border-coffee-300'}`}>{atCafe && <Check className="size-4" />}</span>
+          </button>
+
           {arrival && leadOk && (
             <TablePicker
-              at={arrivalIso}
+              at={atCafe ? null : arrivalIso}
               selectedId={selected}
               onSelect={setSelected}
               action={(t) =>
@@ -203,39 +211,21 @@ function Wizard() {
       {step === 3 && arrival && chosen && (
         <section className="animate-pop">
           <div className="mb-4 flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center gap-2 rounded-full bg-coffee-100 px-4 py-2 text-sm font-medium text-coffee-900"><CalendarClock className="size-4" />{fmtWhen(arrival)}</span>
+            <span className="inline-flex items-center gap-2 rounded-full bg-coffee-100 px-4 py-2 text-sm font-medium text-coffee-900"><CalendarClock className="size-4" />{atCafe ? 'Right now' : fmtWhen(arrival)}</span>
             <span className="inline-flex items-center gap-2 rounded-full bg-coffee-100 px-4 py-2 text-sm font-medium text-coffee-900"><Armchair className="size-4" />Table {chosen.label} · {chosen.zone}</span>
             <button className="btn-outline !py-2" onClick={() => setStep(2)}><ArrowLeft className="size-4" />Change table</button>
             <button className="btn-outline !py-2" onClick={() => setStep(1)}><Soup className="size-4" />Edit food</button>
           </div>
           <div className="mx-auto max-w-xl">
             <CheckoutPanel
-              title="Review & pay"
+              title="Review & place order"
               form={form} onForm={setForm} busy={busy} error={placeError}
-              submitLabel={payWhen === 'now' ? `Pay {total} & place order` : 'Place order · pay later'}
-              onSubmit={() => place({ type: 'preorder', tableId: chosen.id, arrivalAt: arrivalIso!, pay: { when: payWhen, method: payWhen === 'now' ? method : undefined } }, form)}
+              submitLabel="Place order · {total} (pay at the end)"
+              onSubmit={() => place({ type: 'preorder', tableId: chosen.id, arrivalAt: arrivalIso!, atCafe, pay: { when: 'later' } }, form)}
               summary={
                 <div className="space-y-3">
-                  <div>
-                    <p className="label">How would you like to pay?</p>
-                    <div className="grid grid-cols-2 gap-2 text-sm font-semibold">
-                      <button type="button" aria-pressed={payWhen === 'now'} onClick={() => setPayWhen('now')} className={`rounded-2xl border-2 px-3.5 py-3 text-left transition ${payWhen === 'now' ? 'border-coffee-600 bg-coffee-50' : 'border-coffee-100'}`}>
-                        <CreditCard className="mb-1 size-5 text-coffee-600" />Pay now<span className="block text-[11px] font-normal text-stone-500">Card or wallet, nothing to do later</span>
-                      </button>
-                      <button type="button" aria-pressed={payWhen === 'later'} onClick={() => setPayWhen('later')} className={`rounded-2xl border-2 px-3.5 py-3 text-left transition ${payWhen === 'later' ? 'border-coffee-600 bg-coffee-50' : 'border-coffee-100'}`}>
-                        <Wallet className="mb-1 size-5 text-coffee-600" />Pay later<span className="block text-[11px] font-normal text-stone-500">At the counter or from your phone</span>
-                      </button>
-                    </div>
-                    {payWhen === 'now' && (
-                      <div className="mt-2 flex gap-2">
-                        {(['card', 'wallet'] as const).map((m) => (
-                          <button key={m} type="button" onClick={() => setMethod(m)} className={`chip flex-1 justify-center capitalize ${method === m ? 'chip-active' : ''}`}>{m === 'card' ? 'Card' : 'Digital wallet'}</button>
-                        ))}
-                      </div>
-                    )}
-                    {payWhen === 'now' && <p className="mt-1.5 text-[11px] text-stone-500">Demo checkout — no real card details are collected. If the café can’t take your order you’re refunded.</p>}
-                  </div>
-                  {prep > 0 && (
+                  <p className="flex items-start gap-2 rounded-2xl bg-coffee-50 px-3 py-2.5 text-xs text-coffee-900"><Wallet className="mt-0.5 size-4 shrink-0 text-coffee-600" /><span><b>Pay at the end.</b> Enjoy your food first — once it’s ready you pay from your phone or at the counter, and staff verify it before you leave.</span></p>
+                  {prep > 0 && !atCafe && (
                     <div className="space-y-1.5 rounded-2xl bg-coffee-50 px-3 py-2.5 text-xs text-coffee-900">
                       <p className="flex items-center gap-1.5 font-semibold"><ChefHat className="size-4" />Perfect timing</p>
                       <p>Cooking takes about {prep} min. We’ll start around <b>{fmtTime(arrival.getTime() - (prep + 2) * 60000)}</b> so it’s ready as you arrive at <b>{fmtTime(arrival)}</b>.</p>

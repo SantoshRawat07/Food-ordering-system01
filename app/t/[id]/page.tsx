@@ -7,8 +7,8 @@ import { MapPin, QrCode, ScanLine, Sun, Users, Wifi } from 'lucide-react';
 import { api } from '@/lib/api';
 import { useCafe } from '@/lib/cafe';
 import type { CafeTable } from '@/lib/types';
-import { MenuBrowser } from '@/components/MenuBrowser';
-import { CheckoutPanel, MenuWithCart, useCustomerForm, usePlaceOrder } from '@/components/Checkout';
+import { MenuBrowser } from '@/components/menu/MenuBrowser';
+import { CheckoutPanel, MenuWithCart, useCustomerForm, usePlaceOrder } from '@/components/cart/Checkout';
 import { Spinner } from '@/components/ui';
 
 function DineIn() {

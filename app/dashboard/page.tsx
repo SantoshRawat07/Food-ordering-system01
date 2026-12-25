@@ -1,5 +1,6 @@
 'use client';
 
+import { useFeedback } from '@/lib/feedback';
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { ArrowRight, BellRing, CalendarDays, CircleDollarSign, ClipboardList, Loader2, Receipt, Sparkles, Star, Trash2, TrendingUp, Armchair } from 'lucide-react';
@@ -9,6 +10,7 @@ import { fmtTime, timeAgo } from '@/lib/format';
 import { useDash } from '@/components/dashboard/DashContext';
 import { BarChart, ChartCard, Donut, HBars, Kpi, SERIES, compact } from '@/components/dashboard/charts';
 import { StatusBadge } from '@/components/ui';
+import { useSalesReport } from '@/components/dashboard/useSalesReport';
 
 interface Analytics {
   days: number;
@@ -31,6 +33,7 @@ export default function Overview() {
 /* ------------------------------------------------------------------ admin */
 
 function AdminOverview() {
+  const { confirm, toast } = useFeedback();
   const { token, guard, orders, stats } = useDash();
   const { money } = useCafe();
   const [days, setDays] = useState(14);
@@ -42,9 +45,9 @@ function AdminOverview() {
   useEffect(() => { if (orders.length) load(); }, [orders.length, load]);
 
   async function demo(method: 'POST' | 'DELETE') {
-    if (method === 'DELETE' && !confirm('Remove all sample orders? Real orders are not touched.')) return;
+    if (method === 'DELETE' && !(await confirm({ message: 'Remove all sample orders? Real orders are not touched.' }))) return;
     setBusy(true);
-    try { await api('/admin/demo-data', { method, body: method === 'POST' ? {} : undefined, token }); await load(); } catch (e) { guard(e); } finally { setBusy(false); }
+    try { await api('/admin/demo-data', { method, body: method === 'POST' ? {} : undefined, token }); await load(); toast(method === 'DELETE' ? 'Sample orders deleted' : 'Sample orders added'); } catch (e) { guard(e); } finally { setBusy(false); }
   }
 
   if (!data) return <p className="py-20 text-center text-stone-500"><Loader2 className="mx-auto mb-2 size-6 animate-spin" />Loading analytics…</p>;
@@ -103,10 +106,10 @@ function AdminOverview() {
             { label: 'Declined / cancelled', value: declined, color: SERIES.stone },
           ]} />
           <div className="mt-5 border-t border-coffee-100 pt-4">
-            <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-stone-500">Dine-in vs order ahead</p>
+            <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-stone-500">Dine-in vs reservations</p>
             <Donut centre={String((data.types['dine-in'] || 0) + (data.types.preorder || 0))} sub="orders" slices={[
               { label: 'Dine-in', value: data.types['dine-in'] || 0, color: SERIES.primary },
-              { label: 'Order ahead', value: data.types.preorder || 0, color: SERIES.soft },
+              { label: 'Reservation', value: data.types.preorder || 0, color: SERIES.soft },
             ]} />
           </div>
         </ChartCard>
@@ -139,7 +142,7 @@ function AdminOverview() {
           </div>
           <p className="flex items-center gap-2 text-sm text-stone-600"><Armchair className="size-4 text-coffee-600" />{stats?.activeTables ?? 0} of {stats?.tables ?? 0} tables in use</p>
           {data.demoOrders > 0 && (
-            <button className="btn-outline mt-auto !justify-start" disabled={busy} onClick={() => demo('DELETE')}><Trash2 className="size-4" />Remove {data.demoOrders} sample orders</button>
+            <button className="btn-danger mt-auto !justify-start" disabled={busy} onClick={() => demo('DELETE')}><Trash2 className="size-4" />Remove {data.demoOrders} sample orders</button>
           )}
         </section>
       </div>
@@ -148,6 +151,28 @@ function AdminOverview() {
 }
 
 /* ------------------------------------------------------------------ staff */
+
+function TopSellers() {
+  const { money } = useCafe();
+  const data = useSalesReport(30);
+  if (!data) return null;
+  const s = data.summary;
+  return (
+    <section className="card p-4">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <h2 className="font-bold">Income &amp; best sellers · last 30 days</h2>
+        <Link href="/dashboard/sales" className="text-sm font-semibold text-coffee-700 hover:underline">Full sales &amp; history →</Link>
+      </div>
+      <div className="grid gap-4 md:grid-cols-[1fr_2fr]">
+        <div className="rounded-2xl bg-coffee-50 p-4"><p className="text-xs font-semibold uppercase text-coffee-700/70">Total income</p><p className="font-display text-3xl text-coffee-800">{money(s.income)}</p><p className="text-xs text-stone-500">{s.orders} orders · {s.customers} customers</p>{s.awaitingVerification > 0 && <p className="mt-2 text-xs font-semibold text-amber-700">{s.awaitingVerification} payment(s) not verified</p>}</div>
+        <ol className="space-y-1.5 text-sm">
+          {data.topFoods.slice(0, 5).map((f, i) => <li key={f.itemId} className="flex items-center gap-3"><span className="grid size-6 place-items-center rounded-full bg-coffee-700 text-xs font-bold text-white">{i + 1}</span><span className="flex-1 truncate font-semibold">{f.name}</span><span className="text-stone-500">{f.qty} sold</span><span className="w-20 text-right tabular-nums">{money(f.revenue)}</span></li>)}
+          {data.topFoods.length === 0 && <li className="py-4 text-center text-stone-400">No sales yet.</li>}
+        </ol>
+      </div>
+    </section>
+  );
+}
 
 function StaffOverview() {
   const { orders, stats } = useDash();
@@ -186,6 +211,7 @@ function StaffOverview() {
         ))}
       </div>
       <Link href="/dashboard/orders" className="btn-primary btn-lg w-full sm:w-auto">Open the live order board<ArrowRight className="size-5" /></Link>
+      <TopSellers />
       <section className="card p-4">
         <h2 className="mb-3 font-bold">Latest orders</h2>
         <ul className="divide-y divide-coffee-50">

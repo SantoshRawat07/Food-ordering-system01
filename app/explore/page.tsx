@@ -5,9 +5,8 @@ import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { ArrowLeft, ArrowRight, CalendarClock, Camera, Expand, Images, ImagePlus, Loader2, Minus, Move3d, Pause, Play, Plus, Rotate3d, Shrink, UtensilsCrossed, X } from 'lucide-react';
 import { api, assetUrl, VIEW_SLOTS, type GalleryItem } from '@/lib/api';
-import { resizeImage } from '@/lib/image';
-import { TablePicker } from '@/components/TablePicker';
-import { ErrorBox, Spinner } from '@/components/ui';
+import { TablePicker } from '@/components/menu/TablePicker';
+import { Spinner } from '@/components/ui';
 
 const PanoViewer = dynamic(() => import('@/components/cafe3d/PanoViewer'), { ssr: false, loading: () => <Spinner label="Opening the viewer…" /> });
 
@@ -32,7 +31,7 @@ export default function Explore() {
       <div className="relative z-10 mx-auto -mt-9 max-w-7xl px-5 pb-12 md:px-8">
         <div className="card mb-5 flex w-full gap-1 p-1.5 text-sm font-semibold sm:inline-flex sm:w-auto" role="tablist">
           <button role="tab" aria-selected={tab === 'tour'} className={`flex flex-1 items-center justify-center gap-2 rounded-full px-4 py-2.5 transition sm:flex-none sm:px-5 ${tab === 'tour' ? 'bg-coffee-900 text-white shadow' : 'text-coffee-800 hover:bg-coffee-50'}`} onClick={() => setTab('tour')}><Rotate3d className="size-4" />Guided 360° tour</button>
-          <button role="tab" aria-selected={tab === 'cafe'} className={`flex flex-1 items-center justify-center gap-2 rounded-full px-4 py-2.5 transition sm:flex-none sm:px-5 ${tab === 'cafe' ? 'bg-coffee-900 text-white shadow' : 'text-coffee-800 hover:bg-coffee-50'}`} onClick={() => setTab('cafe')}><Move3d className="size-4" />3D café &amp; tables</button>
+          <button role="tab" aria-selected={tab === 'cafe'} className={`hidden flex-1 items-center justify-center gap-2 rounded-full px-4 py-2.5 transition md:flex sm:flex-none sm:px-5 ${tab === 'cafe' ? 'bg-coffee-900 text-white shadow' : 'text-coffee-800 hover:bg-coffee-50'}`} onClick={() => setTab('cafe')}><Move3d className="size-4" />3D café &amp; tables</button>
         </div>
 
         {tab === 'tour' ? <VirtualTour /> : (
@@ -61,39 +60,24 @@ function VirtualTour() {
   const [fov, setFov] = useState(75);
   const [auto, setAuto] = useState(false);
   const [full, setFull] = useState(false);
-  const [mine, setMine] = useState<{ url: string; name: string } | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const frameRef = useRef<HTMLDivElement>(null);
-  const fileRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => { api<{ items: GalleryItem[] }>('/gallery').then((r) => setItems(r.items)).catch(() => setItems([])); }, []);
-  useEffect(() => () => { if (mine) URL.revokeObjectURL(mine.url); }, [mine]);
   useEffect(() => { const f = () => setFull(Boolean(document.fullscreenElement)); document.addEventListener('fullscreenchange', f); return () => document.removeEventListener('fullscreenchange', f); }, []);
 
   const stops = items ? buildStops(items) : [];
   const n = stops.length;
-  const go = useCallback((i: number) => { setMine(null); setIdx(((i % n) + n) % n); }, [n]);
+  const go = useCallback((i: number) => { setIdx(((i % n) + n) % n); }, [n]);
   useEffect(() => {
-    if (!auto || n < 2 || mine) return;
+    if (!auto || n < 2) return;
     const t = setTimeout(() => setIdx((i) => (i + 1) % n), 9000);
     return () => clearTimeout(t);
-  }, [auto, idx, n, mine]);
+  }, [auto, idx, n]);
 
   const stop = stops[idx] ?? null;
-  const url = mine ? mine.url : stop?.url ?? null;
+  const url = stop?.url ?? null;
   const last = n > 0 && idx === n - 1;
 
-  async function pick(file: File | undefined) {
-    if (!file) return;
-    setError(null); setBusy(true);
-    try {
-      if (!file.type.startsWith('image/')) throw new Error('Please choose an image file.');
-      const blob = await resizeImage(file, 4096);   // stays on this device — nothing is uploaded
-      setMine({ url: URL.createObjectURL(blob), name: file.name }); setAuto(false);
-    } catch (e) { setError((e as Error).message); }
-    finally { setBusy(false); if (fileRef.current) fileRef.current.value = ''; }
-  }
   const toggleFull = () => { if (document.fullscreenElement) document.exitFullscreen(); else frameRef.current?.requestFullscreen?.(); };
 
   if (items === null) return <Spinner label="Loading the tour…" />;
@@ -109,11 +93,11 @@ function VirtualTour() {
               <div className="pointer-events-none absolute inset-x-0 bottom-0 h-56 bg-gradient-to-t from-black/75 to-transparent" />
 
               <div className="absolute left-4 top-4 flex items-center gap-2">
-                <span className="rounded-full bg-white/95 px-3.5 py-1.5 text-xs font-bold text-coffee-900 shadow-lg">{mine ? 'My photo' : `${idx + 1} / ${n}`}</span>
+                <span className="rounded-full bg-white/95 px-3.5 py-1.5 text-xs font-bold text-coffee-900 shadow-lg">{`${idx + 1} / ${n}`}</span>
                 <span className="hidden rounded-full bg-black/45 px-3 py-1.5 text-xs font-medium text-white backdrop-blur sm:inline">Drag to look around</span>
               </div>
               <div className="absolute right-4 top-4 flex items-center gap-2">
-                {n > 1 && !mine && (
+                {n > 1 && (
                   <button onClick={() => setAuto((a) => !a)} aria-pressed={auto} className="flex h-10 items-center gap-1.5 rounded-full bg-white/95 px-3.5 text-xs font-bold text-coffee-900 shadow-lg hover:bg-white">
                     {auto ? <Pause className="size-4" /> : <Play className="size-4" />}<span className="hidden sm:inline">{auto ? 'Pause tour' : 'Auto tour'}</span>
                   </button>
@@ -127,10 +111,9 @@ function VirtualTour() {
 
               <div className="absolute inset-x-3 bottom-3 flex items-end justify-between gap-3 text-white sm:inset-x-4 sm:bottom-4">
                 <div>
-                  {mine && <button className="flex items-center gap-1.5 rounded-full bg-white/95 px-3.5 py-2 text-xs font-semibold text-coffee-900 shadow-lg" onClick={() => setMine(null)}><X className="size-4" />Close my photo</button>}
                 </div>
                 <div className="flex items-center gap-2">
-                  {n > 1 && !mine && (
+                  {n > 1 && (
                     <>
                       <button onClick={() => go(idx - 1)} className="grid size-11 place-items-center rounded-full bg-white/95 text-coffee-900 shadow-lg hover:bg-white" aria-label="Previous place"><ArrowLeft className="size-5" /></button>
                       {last
@@ -159,7 +142,7 @@ function VirtualTour() {
             {n > 0 && (
               <ol className="mt-4 grid grid-cols-3 gap-2">
                 {stops.map((s, i) => {
-                  const active = !mine && i === idx;
+                  const active = i === idx;
                   return (
                     <li key={s.id}>
                       <button onClick={() => go(i)} aria-current={active ? 'step' : undefined} aria-label={`${s.alt} ${i + 1}`}
@@ -182,15 +165,6 @@ function VirtualTour() {
             <Link href="/menu" className="mt-2 block text-center text-sm text-white/80 underline-offset-4 hover:underline">Or browse the menu</Link>
           </div>
 
-          <details className="card p-4">
-            <summary className="flex cursor-pointer items-center gap-2 text-sm font-bold"><Camera className="size-4 text-coffee-600" />Try your own photo</summary>
-            <p className="mt-2 text-xs text-stone-600">A 360° panorama (2:1) opens as a full sphere; any other photo is wrapped around you. It never leaves your device.</p>
-            <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={(e) => pick(e.target.files?.[0])} />
-            <button className="btn-outline mt-3 w-full" disabled={busy} onClick={() => fileRef.current?.click()}>
-              {busy ? <Loader2 className="size-4 animate-spin" /> : <ImagePlus className="size-4" />}Choose a photo
-            </button>
-            {error && <div className="mt-3"><ErrorBox>{error}</ErrorBox></div>}
-          </details>
         </aside>
       </div>
     </div>

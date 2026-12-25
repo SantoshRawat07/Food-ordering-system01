@@ -49,6 +49,7 @@ export function DashProvider({ auth, children }: { auth: Auth; children: ReactNo
   const [live, setLive] = useState(false);
   const [flash, setFlash] = useState(0);
   const known = useRef<Set<string> | null>(null);
+  const seqs = useRef<Record<string, number>>({});
 
   const logout = useCallback(() => {
     api('/auth/logout', { method: 'POST', body: {}, token }).catch(() => {});
@@ -61,6 +62,7 @@ export function DashProvider({ auth, children }: { auth: Auth; children: ReactNo
       const r = await api<{ orders: Order[]; stats: StaffStats }>('/staff/orders', { token });
       setOrders(r.orders); setStats(r.stats);
       known.current = known.current ?? new Set(r.orders.map((o) => o.id));
+      for (const o of r.orders) if (seqs.current[o.id] === undefined) seqs.current[o.id] = o.alertSeq || 0;
     } catch (e) { guard(e); }
   }, [token, guard]);
 
@@ -72,6 +74,9 @@ export function DashProvider({ auth, children }: { auth: Auth; children: ReactNo
       order: (o: Order) => {
         setOrders((prev) => [o, ...prev.filter((x) => x.id !== o.id)].sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1)));
         if (known.current && !known.current.has(o.id)) { known.current.add(o.id); beep(); setFlash((f) => f + 1); }
+        // a customer added / changed food on an open order
+        else if ((o.alertSeq || 0) > (seqs.current[o.id] ?? 0)) { beep(); setFlash((f) => f + 1); }
+        seqs.current[o.id] = o.alertSeq || 0;
         api<{ orders: Order[]; stats: StaffStats }>('/staff/orders', { token }).then((r) => setStats(r.stats)).catch(() => {});
       },
       refresh,
@@ -94,7 +99,7 @@ export function DashProvider({ auth, children }: { auth: Auth; children: ReactNo
 
   const value = useMemo<Dash>(() => ({
     token, user, isAdmin: user.role === 'admin', orders, stats, live, flash, refresh, guard, logout,
-    pending: orders.filter((o) => o.status === 'pending').length,
+    pending: orders.filter((o) => o.status === 'pending' || (o.additionsPending ?? 0) > 0).length,
   }), [token, user, orders, stats, live, flash, refresh, guard, logout]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

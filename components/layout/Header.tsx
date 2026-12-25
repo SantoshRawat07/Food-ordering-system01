@@ -3,15 +3,20 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Box, CalendarClock, Home, LayoutDashboard, LogIn, ShoppingBag, UtensilsCrossed } from 'lucide-react';
+import { Box, CalendarClock, Home, Info, LayoutDashboard, LogIn, ReceiptText, ShoppingBag, UtensilsCrossed } from 'lucide-react';
 import { useCafe } from '@/lib/cafe';
 import { getAuth, onAuthChange } from '@/lib/session';
+import { useNotifs } from '@/lib/notifications';
+import { NotificationBell } from '@/components/layout/OrderNotifications';
+import { useCartUI } from '@/components/cart/CartUI';
 
 const NAV = [
   { href: '/', label: 'Home', icon: Home, exact: true },
   { href: '/menu', label: 'Menu', icon: UtensilsCrossed },
   { href: '/explore', label: 'Explore 3D', short: '3D View', icon: Box },
-  { href: '/order-ahead', label: 'Order ahead', short: 'Order', icon: CalendarClock },
+  { href: '/order-ahead', label: 'Reservations', short: 'Reserve', icon: CalendarClock, mobileOnly: true },
+  { href: '/about', label: 'About', icon: Info },
+  { href: '/orders', label: 'My orders', short: 'Orders', icon: ReceiptText },
 ];
 
 const isActive = (path: string, href: string, exact?: boolean) => (exact ? path === href : path === href || path.startsWith(href + '/'));
@@ -27,6 +32,7 @@ function useSignedIn() {
 export function Header() {
   const path = usePathname();
   const { cfg, count } = useCafe();
+  const { openCart } = useCartUI();
   const signedIn = useSignedIn();
   if (bare(path)) return null;
   return (
@@ -38,7 +44,7 @@ export function Header() {
 
         {/* desktop / tablet navbar */}
         <nav className="hidden items-center gap-8 md:flex" aria-label="Main">
-          {NAV.map(({ href, label, exact }) => (
+          {NAV.filter((n) => !n.mobileOnly).map(({ href, label, exact }) => (
             <Link
               key={href} href={href}
               aria-current={isActive(path, href, exact) ? 'page' : undefined}
@@ -50,12 +56,11 @@ export function Header() {
         </nav>
 
         <div className="flex items-center gap-2">
-          {count > 0 && (
-            <Link href="/order-ahead" className="relative grid size-10 place-items-center rounded-full text-white hover:bg-white/10" aria-label={`Your order, ${count} items`}>
-              <ShoppingBag className="size-5" />
-              <span className="absolute -right-0.5 -top-0.5 grid min-w-4 place-items-center rounded-full bg-white px-1 text-[10px] font-bold leading-4 text-coffee-900">{count}</span>
-            </Link>
-          )}
+          <button onClick={openCart} className="relative grid size-10 place-items-center rounded-full text-white hover:bg-white/10" aria-label={`Open cart, ${count} items`}>
+            <ShoppingBag className="size-5" />
+            {count > 0 && <span className="absolute -right-0.5 -top-0.5 grid min-w-4 place-items-center rounded-full bg-white px-1 text-[10px] font-bold leading-4 text-coffee-900">{count}</span>}
+          </button>
+          <NotificationBell />
           <Link href="/order-ahead" className="font-display hidden rounded-full border-2 border-white px-5 py-2 text-base text-white transition hover:bg-white hover:text-coffee-900 lg:inline-block">Reservations</Link>
           {signedIn ? (
             <Link href="/dashboard" className="flex items-center gap-1.5 rounded-full bg-coffee-600 px-4 py-2 text-sm font-semibold text-white hover:bg-coffee-500" aria-label="Open dashboard">
@@ -76,16 +81,18 @@ export function Header() {
 export function BottomNav() {
   const path = usePathname();
   const { count } = useCafe();
+  const { activeCount } = useNotifs();
   if (bare(path)) return null;
   return (
     <nav
       aria-label="Quick navigation"
       className="no-print fixed inset-x-0 bottom-0 z-50 border-t border-white/10 bg-coffee-900 pb-[env(safe-area-inset-bottom)] md:hidden"
     >
-      <ul className="mx-auto grid h-16 max-w-md grid-cols-4">
+      <ul className="mx-auto grid h-16 max-w-lg grid-cols-6">
         {NAV.map(({ href, label, short, icon: Icon, exact }) => {
           const active = isActive(path, href, exact);
           const isOrder = href === '/order-ahead';
+          const isMine = href === '/orders';
           return (
             <li key={href}>
               <Link
@@ -94,6 +101,7 @@ export function BottomNav() {
               >
                 <span className={`relative grid h-7 w-12 place-items-center rounded-full transition ${active ? 'bg-white/15' : ''}`}>
                   <Icon className="size-[22px]" strokeWidth={active ? 2.4 : 1.9} />
+                  {isMine && activeCount > 0 && <span className="absolute -right-0.5 -top-1 grid min-w-4 place-items-center rounded-full bg-amber-400 px-1 text-[10px] font-bold leading-4 text-coffee-950">{activeCount}</span>}
                   {isOrder && count > 0 && <span className="absolute -right-0.5 -top-1 grid min-w-4 place-items-center rounded-full bg-white px-1 text-[10px] font-bold leading-4 text-coffee-900">{count}</span>}
                 </span>
                 {short ?? label}

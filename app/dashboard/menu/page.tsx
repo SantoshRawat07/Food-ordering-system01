@@ -1,5 +1,6 @@
 'use client';
 
+import { useFeedback } from '@/lib/feedback';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { EyeOff, ImagePlus, Loader2, Pencil, Plus, Search, Trash2 } from 'lucide-react';
 import { api, imageSrc, uploadImage } from '@/lib/api';
@@ -15,6 +16,7 @@ interface Draft { name: string; category: string; price: string; prep: string; d
 const blank = (cat: string): Draft => ({ name: '', category: cat, price: '', prep: '5', desc: '', icon: 'utensils', veg: true, popular: false, available: true });
 
 export default function MenuAdmin() {
+  const { confirm, toast } = useFeedback();
   const { token, guard } = useDash();
   const { money } = useCafe();
   const [items, setItems] = useState<MenuItem[] | null>(null);
@@ -32,11 +34,11 @@ export default function MenuAdmin() {
   const catName = (id: string) => cats.find((c) => c.id === id)?.name ?? id;
 
   async function toggle(i: MenuItem) {
-    try { await api(`/admin/menu/${i.id}`, { method: 'PUT', body: { available: !i.available }, token }); load(); } catch (e) { guard(e); alert((e as Error).message); }
+    try { await api(`/admin/menu/${i.id}`, { method: 'PUT', body: { available: !i.available }, token }); load(); } catch (e) { guard(e); toast((e as Error).message, 'error'); }
   }
   async function remove(i: MenuItem) {
-    if (!confirm(`Delete “${i.name}” from the menu? Past orders keep their record.`)) return;
-    try { await api(`/admin/menu/${i.id}`, { method: 'DELETE', token }); load(); } catch (e) { guard(e); alert((e as Error).message); }
+    if (!(await confirm({ message: `Delete “${i.name}” from the menu? Past orders keep their record.` }))) return;
+    try { await api(`/admin/menu/${i.id}`, { method: 'DELETE', token }); load(); toast(`“${i.name}” deleted`); } catch (e) { guard(e); toast((e as Error).message, 'error'); }
   }
 
   return (
@@ -78,7 +80,7 @@ export default function MenuAdmin() {
                   <Switch checked={i.available} onChange={() => toggle(i)} label={`${i.name} available`} />
                   <span className={`hidden w-16 text-xs font-semibold md:block ${live ? 'text-green-700' : 'text-stone-400'}`}>{live ? 'On menu' : 'Hidden'}</span>
                   <button className="grid size-9 place-items-center rounded-lg text-coffee-700 hover:bg-coffee-50" onClick={() => setEdit(i)} aria-label={`Edit ${i.name}`}><Pencil className="size-4" /></button>
-                  <button className="grid size-9 place-items-center rounded-lg text-red-600 hover:bg-red-50" onClick={() => remove(i)} aria-label={`Delete ${i.name}`}><Trash2 className="size-4" /></button>
+                  <button className="grid size-9 place-items-center rounded-lg bg-red-50 text-red-600 hover:bg-red-100" onClick={() => remove(i)} aria-label={`Delete ${i.name}`}><Trash2 className="size-4" /></button>
                 </li>
               );
             })}

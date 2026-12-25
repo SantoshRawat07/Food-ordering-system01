@@ -7,6 +7,8 @@ export interface Config {
   currency: string;
   taxRate: number;
   wifiSsid: string;
+  contact: { phone: string; email: string; address: string; mapUrl: string; hours: string };
+  banner: string | null;
   minLeadMinutes: number;
   feedbackTags: string[];
   smsMode: 'live' | 'demo';
@@ -15,7 +17,7 @@ export interface Config {
 export interface Category { id: string; name: string; icon: string }
 export interface MenuItem {
   id: string; category: string; name: string; desc: string; price: number;
-  prep: number; icon: string; image?: string; veg: boolean; available: boolean; popular: boolean;
+  prep: number; icon: string; image?: string; veg: boolean; available: boolean; popular: boolean; sold?: number;
 }
 
 export interface CafeTable {
@@ -25,7 +27,7 @@ export interface CafeTable {
   features: string[]; blurb: string; status: TableStatus;
 }
 
-export interface OrderLine { itemId: string; name: string; price: number; qty: number; note: string; icon: string }
+export interface OrderLine { itemId: string; name: string; price: number; qty: number; note: string; icon: string; added?: boolean; addedAt?: string; addStatus?: 'pending' | 'approved' | 'rejected'; rejectReason?: string }
 
 export interface Feedback { rating: number; comment: string; tags: string[]; at: string }
 
@@ -37,13 +39,15 @@ export interface Order {
   items: OrderLine[]; note: string;
   subtotal: number; tax: number; total: number;
   status: OrderStatus;
-  payment: { status: 'unpaid' | 'cash-due' | 'paid' | 'refunded'; method: 'card' | 'wallet' | 'counter' | null; tip: number; amount: number; paidAt: string | null; ref: string | null };
+  payment: { status: 'unpaid' | 'cash-due' | 'paid' | 'refunded'; method: 'card' | 'wallet' | 'counter' | null; wallet?: string | null; tip: number; amount: number; paidAt: string | null; ref: string | null; receivedAs?: string; verified?: { by: string; at: string; amount: number; note: string } | null };
   createdAt: string; arrivalAt: string | null; startCookingAt: string | null;
   prepMinutes: number; etaAt: string | null;
   approvedAt: string | null; preparingAt: string | null; readyAt: string | null; completedAt: string | null;
+  atCafe?: boolean; additionsPending?: number; alertSeq?: number; additionLog?: { at: string; text: string }[];
   arrived: boolean; released: boolean; rejectReason: string | null;
   feedback: Feedback | null;
   history: { status: OrderStatus; at: string }[];
+  paymentLog?: { at: string; by: string; event: string }[];
   ahead: number;
 }
 

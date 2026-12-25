@@ -7,14 +7,14 @@ import { ArrowRight, Box, CalendarClock, ChefHat, CreditCard, MessageSquareText,
 import { PiArmchairBold, PiBowlSteamBold, PiCoffeeBold, PiCookieBold, PiLeafBold, PiMartiniBold, PiQrCodeBold, PiSparkleBold } from 'react-icons/pi';
 import { api, assetUrl, imageSrc, type GalleryItem } from '@/lib/api';
 import { useCafe } from '@/lib/cafe';
-import { Reveal, rise, stagger } from '@/components/motion';
+import { Reveal, rise, stagger } from '@/components/ui/motion';
 
 const STEPS = [
   { icon: Wifi, title: 'Sit & connect', text: 'Grab any table and join the free Wi-Fi.' },
   { icon: ScanLine, title: 'Scan the QR', text: 'Your table number is attached to every order.' },
   { icon: ChefHat, title: 'We cook', text: 'Staff approve it and the kitchen gets going.' },
   { icon: MessageSquareText, title: 'Get a text', text: 'We message you the moment it’s ready.' },
-  { icon: CreditCard, title: 'Pay & rate', text: 'Pay now or later, leave a quick review.' },
+  { icon: CreditCard, title: 'Pay & rate', text: 'Pay at the end once your food is ready, then leave a quick review.' },
 ];
 
 const CAT_ICON: Record<string, typeof PiCoffeeBold> = { coffee: PiCoffeeBold, tea: PiLeafBold, cold: PiMartiniBold, breakfast: PiSparkleBold, snacks: PiCookieBold, mains: PiBowlSteamBold, desserts: PiCookieBold };
@@ -61,7 +61,7 @@ export default function Home() {
               Eat well, <span className="text-coffee-300">feel great</span>, skip the queue.
             </motion.h1>
             <motion.p variants={rise} className="mt-6 max-w-lg text-lg text-white/80 md:text-base lg:text-lg">
-              Welcome to {cfg?.name ?? 'Greenleaf Café'}. Scan the QR on your table or order ahead, pick your seat in 3D and walk in to a fresh plate.
+              Welcome to {cfg?.name ?? 'Greenleaf Café'}. Scan the QR on your table or reserve ahead, pick your seat in 3D and walk in to a fresh plate.
             </motion.p>
             <motion.div variants={rise} className="mt-8 flex flex-wrap gap-3 md:mt-6">
               <Link href="/order-ahead" className="btn btn-lg w-full bg-white text-coffee-900 hover:bg-coffee-100 sm:w-auto"><CalendarClock className="size-5" />Order &amp; book a table<ArrowRight className="size-4" /></Link>
@@ -239,14 +239,16 @@ export default function Home() {
           <section className="card grid grid-cols-[minmax(0,1fr)] items-center gap-6 p-6 sm:p-8 md:grid-cols-[1fr_auto]">
             <div>
               <span className="inline-flex items-center gap-2 text-sm font-semibold text-coffee-600"><PiQrCodeBold className="size-5" />No app to download</span>
-              <h2 className="mt-2 text-4xl">Scan to order ahead</h2>
+              <h2 className="mt-2 text-4xl">Scan to reserve &amp; order</h2>
               <p className="mt-2 max-w-lg text-stone-600">Point your phone camera at the code to open the order page on your phone. Share it with friends — everyone can book their table in a minute.</p>
+              <p className="mt-3 inline-flex items-center gap-2 rounded-2xl bg-coffee-100 px-3.5 py-2 text-sm font-medium text-coffee-800"><ScanLine className="size-4 shrink-0" />Already sitting in the café? Scan the QR on your <b>table</b> instead — it opens the menu with your table already chosen.</p>
             </div>
             <div className="mx-auto w-fit rounded-3xl border border-coffee-100 bg-white p-3 shadow-soft">
               {qr ? (
                 // eslint-disable-next-line @next/next/no-img-element
-                <img src={qr.dataUrl} alt="QR code to order ahead" className="size-36" />
+                <img src={qr.dataUrl} alt="QR code to reserve a table and order" className="size-36" />
               ) : <div className="size-36 animate-pulse rounded-2xl bg-coffee-50" />}
+              {qr && <p className="mt-2 max-w-36 break-all text-center text-[10px] text-stone-500">{qr.url}</p>}
             </div>
           </section>
         </Reveal>

@@ -2,8 +2,9 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { PiFacebookLogoBold, PiInstagramLogoBold, PiWifiHighBold, PiYoutubeLogoBold, PiXLogoBold } from 'react-icons/pi';
+import { PiFacebookLogoBold, PiMapPinBold, PiPhoneBold, PiInstagramLogoBold, PiWifiHighBold, PiYoutubeLogoBold, PiXLogoBold } from 'react-icons/pi';
 import { useCafe } from '@/lib/cafe';
+import { mapsHref, telHref } from '@/lib/contact';
 
 const bare = (p: string) => p.startsWith('/dashboard') || p.startsWith('/login') || p.startsWith('/staff') || p.startsWith('/order-ahead') || p.startsWith('/t/');
 
@@ -21,9 +22,16 @@ export function Footer() {
           <ul className="mt-6 space-y-2 text-lg text-white/90">
             <li><Link href="/menu" className="hover:underline">Menu</Link></li>
             <li><Link href="/explore" className="hover:underline">3D café &amp; photo tour</Link></li>
-            <li><Link href="/order-ahead" className="hover:underline">Order ahead</Link></li>
+            <li><Link href="/about" className="hover:underline">About us</Link></li>
+            <li><Link href="/order-ahead" className="hover:underline">Reservations</Link></li>
             <li><Link href="/login" className="hover:underline">Staff &amp; admin login</Link></li>
           </ul>
+          {cfg?.contact && (
+            <ul className="mt-6 space-y-2 text-base text-white/90">
+              <li><a href={telHref(cfg.contact.phone)} className="flex items-center gap-2 hover:underline"><PiPhoneBold className="size-4 shrink-0" />{cfg.contact.phone}</a></li>
+              <li><a href={mapsHref(cfg.contact)} target="_blank" rel="noopener noreferrer" className="flex items-start gap-2 hover:underline"><PiMapPinBold className="mt-1 size-4 shrink-0" />{cfg.contact.address}</a></li>
+            </ul>
+          )}
           <p className="mt-6 flex items-center gap-2 text-sm text-white/80"><PiWifiHighBold className="size-4" />Free Wi-Fi: <b>{cfg?.wifiSsid ?? 'Greenleaf-Guest'}</b></p>
         </div>
         <div className="md:col-span-2 lg:col-span-1">

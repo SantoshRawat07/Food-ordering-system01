@@ -1,9 +1,11 @@
 'use client';
 
+import { useFeedback } from '@/lib/feedback';
+import { payLabel } from '@/lib/orderStatus';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BellRing, Camera, Check, CircleDollarSign, Flame, Footprints, HandPlatter, ImagePlus, Loader2, MessageSquareText, Phone,
-  PartyPopper, Timer, Trash2, X,
+  PartyPopper, ShieldCheck, Timer, Trash2, X,
 } from 'lucide-react';
 import { api, assetUrl, uploadGalleryImage, MAX_PER_VIEW, VIEW_SLOTS, type GalleryItem, type ViewKey } from '@/lib/api';
 import { useCafe } from '@/lib/cafe';
@@ -11,11 +13,14 @@ import { fmtTime, fmtWhen, minutesUntil, timeAgo } from '@/lib/format';
 import { resizeImage } from '@/lib/image';
 import type { CafeTable, FeedbackRow, Order, Sms } from '@/lib/types';
 import { ErrorBox, Stars, StatusBadge } from '@/components/ui';
+import { Modal } from './ui';
 
 const REASONS = ['Item sold out', 'Kitchen is closing soon', 'Table not available', 'Too busy right now'];
 
 export function OrdersBoard({ orders, token, guard }: { orders: Order[]; token: string; guard: (e: unknown) => void }) {
+  const { toast } = useFeedback();
   const [declining, setDeclining] = useState<Order | null>(null);
+  const [verifying, setVerifying] = useState<Order | null>(null);
   const [showDone, setShowDone] = useState(false);
   const cols = useMemo(() => {
     const by = (s: Order['status']) => orders.filter((o) => o.status === s).sort((a, b) => (a.createdAt > b.createdAt ? 1 : -1));
@@ -24,26 +29,27 @@ export function OrdersBoard({ orders, token, guard }: { orders: Order[]; token: 
       { key: 'approved', title: 'Kitchen queue', icon: Timer, tone: 'sky', list: by('approved') },
       { key: 'preparing', title: 'Cooking', icon: Flame, tone: 'orange', list: by('preparing') },
       { key: 'ready', title: 'Ready — pickup', icon: HandPlatter, tone: 'green', list: by('ready') },
+      { key: 'pay', title: 'Eating — payment', icon: CircleDollarSign, tone: 'violet', list: by('completed').filter((o) => !o.payment.verified) },
     ];
   }, [orders]);
-  const done = orders.filter((o) => ['completed', 'rejected', 'cancelled'].includes(o.status));
+  const done = orders.filter((o) => ['rejected', 'cancelled'].includes(o.status) || (o.status === 'completed' && o.payment.verified));
 
   const act = useCallback(async (o: Order, path: string, body: unknown) => {
-    try { await api(`/staff/orders/${o.id}/${path}`, { body, token }); } catch (e) { guard(e); alert((e as Error).message); }
-  }, [token, guard]);
+    try { await api(`/staff/orders/${o.id}/${path}`, { body, token }); if (path === 'review-additions') toast((body as { decision: string }).decision === 'approve' ? 'Extra food approved — customer notified' : 'Extra food declined — customer notified'); } catch (e) { guard(e); toast((e as Error).message, 'error'); }
+  }, [token, guard, toast]);
 
-  const TONE: Record<string, string> = { amber: 'bg-amber-100 text-amber-800', sky: 'bg-sky-100 text-sky-800', orange: 'bg-orange-100 text-orange-800', green: 'bg-green-100 text-green-800' };
+  const TONE: Record<string, string> = { amber: 'bg-amber-100 text-amber-800', sky: 'bg-sky-100 text-sky-800', orange: 'bg-orange-100 text-orange-800', green: 'bg-green-100 text-green-800', violet: 'bg-violet-100 text-violet-800' };
 
   return (
     <>
-      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+      <div className="grid gap-4 md:grid-cols-2 xl:flex xl:items-start xl:overflow-x-auto xl:pb-3">
         {cols.map((c) => (
-          <section key={c.key} className="rounded-2xl bg-coffee-100/40 p-2.5">
+          <section key={c.key} className="rounded-2xl bg-coffee-100/40 p-2.5 xl:w-[300px] xl:min-w-[290px] xl:flex-1 xl:shrink-0">
             <h2 className={`mb-2.5 flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-bold ${TONE[c.tone]}`}>
               <c.icon className="size-4" />{c.title}<span className="ml-auto rounded-full bg-white/70 px-2 text-xs">{c.list.length}</span>
             </h2>
             <div className="space-y-2.5">
-              {c.list.map((o) => <OrderCard key={o.id} o={o} act={act} onDecline={() => setDeclining(o)} />)}
+              {c.list.map((o) => <OrderCard key={o.id} o={o} act={act} onDecline={() => setDeclining(o)} onVerify={() => setVerifying(o)} />)}
               {c.list.length === 0 && <p className="px-2 py-6 text-center text-xs text-stone-400">Nothing here</p>}
             </div>
           </section>
@@ -57,13 +63,21 @@ export function OrdersBoard({ orders, token, guard }: { orders: Order[]; token: 
             {done.map((o) => (
               <div key={o.id} className="card flex items-center gap-3 p-3 text-sm">
                 <span className="grid size-10 place-items-center rounded-xl bg-coffee-50 font-mono text-xs font-bold text-coffee-800">{o.code}</span>
-                <div className="min-w-0 flex-1"><p className="truncate font-semibold">{o.customer.name} · {o.table?.label}</p><p className="text-xs text-stone-500">{fmtTime(o.createdAt)} · {o.payment.status === 'paid' ? 'paid' : 'unpaid'}</p></div>
+                <div className="min-w-0 flex-1"><p className="truncate font-semibold">{o.customer.name} · {o.table?.label}</p><p className="text-xs text-stone-500">{fmtTime(o.createdAt)} · {o.payment.verified ? `verified by ${o.payment.verified.by}` : o.payment.status === 'paid' ? 'paid' : 'unpaid'}</p></div>
                 <StatusBadge status={o.status} />
               </div>
             ))}
           </div>
         )}
       </div>
+
+      {verifying && (
+        <VerifyPaymentDialog
+          order={orders.find((x) => x.id === verifying.id) ?? verifying} onClose={() => setVerifying(null)}
+          onConfirm={async (body) => { await api(`/staff/orders/${verifying.id}/verify-payment`, { body, token }); setVerifying(null); }}
+          guard={guard}
+        />
+      )}
 
       {declining && (
         <DeclineDialog
@@ -75,13 +89,14 @@ export function OrdersBoard({ orders, token, guard }: { orders: Order[]; token: 
   );
 }
 
-function OrderCard({ o, act, onDecline }: { o: Order; act: (o: Order, p: string, b: unknown) => Promise<void>; onDecline: () => void }) {
+function OrderCard({ o, act, onDecline, onVerify }: { o: Order; act: (o: Order, p: string, b: unknown) => Promise<void>; onDecline: () => void; onVerify: () => void }) {
   const { money } = useCafe();
   const [busy, setBusy] = useState(false);
   const run = async (fn: () => Promise<void>) => { setBusy(true); await fn(); setBusy(false); };
   const isPre = o.type === 'preorder';
   const startIn = minutesUntil(o.startCookingAt);
   const unpaid = o.payment.status !== 'paid';
+  const verified = Boolean(o.payment.verified);
 
   return (
     <article className={`card p-3.5 ${o.status === 'pending' ? 'border-amber-300 ring-2 ring-amber-200' : ''}`}>
@@ -101,27 +116,46 @@ function OrderCard({ o, act, onDecline }: { o: Order; act: (o: Order, p: string,
 
       {isPre && (
         <div className="mt-2.5 flex flex-wrap gap-1.5 text-xs font-semibold">
-          <span className="inline-flex items-center gap-1 rounded-full bg-violet-100 px-2 py-1 text-violet-800"><Footprints className="size-3" />Arrives {fmtWhen(o.arrivalAt!)}</span>
+          <span className="inline-flex items-center gap-1 rounded-full bg-violet-100 px-2 py-1 text-violet-800"><Footprints className="size-3" />{o.atCafe ? 'Already in the café' : `Arrives ${fmtWhen(o.arrivalAt!)}`}</span>
           {o.startCookingAt && o.status === 'approved' && <span className="inline-flex items-center gap-1 rounded-full bg-sky-100 px-2 py-1 text-sky-800"><Timer className="size-3" />Auto-cook {startIn !== null && startIn > 0 ? `in ${startIn} min (${fmtTime(o.startCookingAt)})` : 'now'}</span>}
-          {o.arrived && <span className="inline-flex items-center gap-1 rounded-full bg-coffee-600 px-2 py-1 text-white"><Check className="size-3" />Arrived</span>}
+          {o.arrived && !o.atCafe && <span className="inline-flex items-center gap-1 rounded-full bg-coffee-600 px-2 py-1 text-white"><Check className="size-3" />Arrived</span>}
         </div>
       )}
 
       <ul className="mt-2.5 space-y-0.5 border-t border-coffee-50 pt-2 text-sm">
         {o.items.map((l, i) => (
-          <li key={i}><b>{l.qty}×</b> {l.name}{l.note && <span className="text-xs text-amber-700"> — “{l.note}”</span>}</li>
+          <li key={i}><b>{l.qty}×</b> {l.name}{l.added && <span className={`ml-1 rounded px-1.5 py-0.5 text-[10px] font-extrabold uppercase text-white ${l.addStatus === 'rejected' ? 'bg-stone-500' : l.addStatus === 'approved' ? 'bg-coffee-600' : 'bg-red-600'}`}>{l.addStatus === 'rejected' ? 'Declined' : l.addStatus === 'approved' ? 'Approved' : 'New'}</span>}{l.note && <span className="text-xs text-amber-700"> — “{l.note}”</span>}</li>
         ))}
       </ul>
       {o.note && <p className="mt-1.5 rounded-lg bg-amber-50 px-2 py-1.5 text-xs text-amber-800">Note: {o.note}</p>}
+      {(o.additionsPending ?? 0) > 0 && (
+        <div className="mt-2 rounded-xl border-2 border-red-300 bg-red-50 p-2.5 text-xs text-red-900">
+          <p className="flex items-center gap-1.5 font-bold"><BellRing className="size-4" />Customer added new food — approve it?</p>
+          <div className="mt-2 flex gap-2">
+            <button className="btn-primary flex-1 !py-1.5" disabled={busy} onClick={() => run(() => act(o, 'review-additions', { decision: 'approve' }))}><Check className="size-4" />Approve → kitchen</button>
+            <button className="btn-danger flex-1 !py-1.5" disabled={busy} onClick={() => run(() => act(o, 'review-additions', { decision: 'reject', reason: 'Not available on the menu today' }))}><X className="size-4" />Not on menu today</button>
+          </div>
+        </div>
+      )}
+      {o.additionLog && o.additionLog.length > 0 && <p className="mt-1.5 text-[11px] text-stone-500">{o.additionLog[o.additionLog.length - 1].text}</p>}
 
       <div className="mt-2.5 flex items-center justify-between text-sm">
         <span className="font-bold tabular-nums">{money(o.total)}</span>
-        <span className={`inline-flex items-center gap-1 text-xs font-semibold ${unpaid ? 'text-stone-500' : 'text-coffee-700'}`}>
-          <CircleDollarSign className="size-3.5" />{o.payment.status === 'paid' ? `Paid · ${o.payment.method}` : o.payment.status === 'cash-due' ? 'Cash due at counter' : 'Unpaid'}
+        <span className={`inline-flex items-center gap-1 text-xs font-semibold ${o.payment.status === 'cash-due' ? 'text-red-600' : unpaid ? 'text-stone-500' : 'text-coffee-700'}`}>
+          <CircleDollarSign className="size-3.5" />{o.payment.status === 'paid' ? `Paid · ${payLabel(o.payment)}` : o.payment.status === 'cash-due' ? 'Cash due at counter' : 'Unpaid'}
         </span>
       </div>
+      {o.status !== 'pending' && (
+        <div className={`mt-2 flex items-center gap-2 rounded-xl px-2.5 py-2 text-xs ${verified ? 'bg-green-50 text-green-800' : 'bg-amber-50 text-amber-900'}`}>
+          {verified ? <ShieldCheck className="size-4 shrink-0" /> : <CircleDollarSign className="size-4 shrink-0" />}
+          <span className="min-w-0 flex-1">
+            {verified ? <><b>Payment verified</b> by {o.payment.verified!.by} · {fmtTime(o.payment.verified!.at)}</> : <b>Payment not verified</b>}
+          </span>
+          {!verified && <button className="shrink-0 rounded-full bg-amber-600 px-3 py-1 font-semibold text-white hover:bg-amber-700" disabled={busy} onClick={onVerify}>Verify</button>}
+        </div>
+      )}
 
-      <div className="mt-3 flex flex-wrap gap-2">
+      <div className="mt-3 flex flex-wrap gap-2 [&_.btn-primary]:rounded-xl [&_.btn-danger]:rounded-xl [&_.btn-primary]:text-center">
         {o.status === 'pending' && (<>
           <button className="btn-primary flex-1" disabled={busy} onClick={() => run(() => act(o, 'status', { status: 'approved' }))}><Check className="size-4" />Approve → kitchen</button>
           <button className="btn-danger" disabled={busy} onClick={onDecline} aria-label="Decline order"><X className="size-4" /></button>
@@ -131,16 +165,70 @@ function OrderCard({ o, act, onDecline }: { o: Order; act: (o: Order, p: string,
           <button className="btn-danger" disabled={busy} onClick={onDecline} aria-label="Cancel order"><X className="size-4" /></button>
         </>)}
         {o.status === 'preparing' && (
-          <button className="btn-primary flex-1" disabled={busy} onClick={() => run(() => act(o, 'status', { status: 'ready' }))}><MessageSquareText className="size-4" />Ready — text customer</button>
+          <button className="btn-primary flex-1" disabled={busy} onClick={() => run(() => act(o, 'status', { status: 'ready' }))}><MessageSquareText className="size-4" />Ready · text customer</button>
         )}
         {o.status === 'ready' && (
           <button className="btn-primary flex-1" disabled={busy} onClick={() => run(() => act(o, 'status', { status: 'completed' }))}><PartyPopper className="size-4" />Picked up</button>
         )}
-        {['approved', 'preparing', 'ready'].includes(o.status) && unpaid && (
-          <button className="btn-soft" disabled={busy} onClick={() => run(() => act(o, 'paid', {}))}><CircleDollarSign className="size-4" />Mark paid</button>
+        {o.status === 'completed' && !verified && (
+          <button className="btn-primary flex-1" disabled={busy} onClick={onVerify}><ShieldCheck className="size-4" />Take &amp; verify payment</button>
         )}
       </div>
     </article>
+  );
+}
+
+const RECEIVED = [['cash', 'Cash'], ['wallet', 'Digital wallet']] as const;
+
+function VerifyPaymentDialog({ order: o, onClose, onConfirm, guard }: { order: Order; onClose: () => void; onConfirm: (b: { receivedAs?: string; note: string }) => Promise<void>; guard: (e: unknown) => void }) {
+  const { money } = useCafe();
+  const paid = o.payment.status === 'paid';
+  const due = Math.round((o.total + (o.payment.tip || 0)) * 100) / 100;
+  const [as, setAs] = useState<string>('cash');
+  const [note, setNote] = useState('');
+  const [checked, setChecked] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  async function go() {
+    setBusy(true); setError(null);
+    try { await onConfirm({ receivedAs: paid ? undefined : as, note }); } catch (e) { guard(e); setError((e as Error).message); setBusy(false); }
+  }
+  return (
+    <Modal title={`Verify payment · ${o.code}`} onClose={onClose}>
+      <div className="space-y-4">
+        <div className="rounded-2xl bg-coffee-50 p-4">
+          <p className="text-xs font-semibold uppercase tracking-wide text-stone-500">Amount to confirm</p>
+          <p className="font-display text-4xl text-coffee-800">{money(paid ? o.payment.amount : due)}</p>
+          <p className="mt-1 text-sm text-stone-600">{o.customer.name} · table {o.table?.label} · {o.items.reduce((s, l) => s + l.qty, 0)} items</p>
+        </div>
+        {paid ? (
+          <dl className="space-y-1.5 rounded-2xl border border-coffee-100 p-4 text-sm">
+            <div className="flex justify-between"><dt className="text-stone-500">Status</dt><dd className="font-semibold text-green-700">Paid by customer</dd></div>
+            <div className="flex justify-between"><dt className="text-stone-500">Method</dt><dd className="font-semibold">{payLabel(o.payment)}</dd></div>
+            <div className="flex justify-between"><dt className="text-stone-500">{o.payment.method === 'wallet' ? 'Reference' : 'Reference'}</dt><dd className="font-mono font-semibold">{o.payment.ref}</dd></div>
+            <div className="flex justify-between"><dt className="text-stone-500">Paid at</dt><dd>{o.payment.paidAt ? fmtTime(o.payment.paidAt) : '—'}</dd></div>
+            {o.payment.tip > 0 && <div className="flex justify-between"><dt className="text-stone-500">Tip included</dt><dd>{money(o.payment.tip)}</dd></div>}
+          </dl>
+        ) : (
+          <div>
+            <p className="label">How did the customer pay?</p>
+            <div className="grid grid-cols-2 gap-2">
+              {RECEIVED.map(([id, label]) => <button key={id} type="button" aria-pressed={as === id} onClick={() => setAs(id)} className={`rounded-2xl border-2 px-3 py-3 text-sm font-semibold transition ${as === id ? 'border-coffee-600 bg-coffee-50 text-coffee-900' : 'border-coffee-100 text-stone-600 hover:border-coffee-300'}`}>{label}</button>)}
+            </div>
+          </div>
+        )}
+        <label className="block"><span className="label">Note (optional)</span><input className="input" value={note} onChange={(e) => setNote(e.target.value)} maxLength={200} placeholder="e.g. change given, receipt no. 1042" /></label>
+        <label className="flex cursor-pointer items-start gap-3 rounded-2xl bg-amber-50 p-3 text-sm text-amber-900">
+          <input type="checkbox" className="mt-0.5 size-5 accent-[#5e6600]" checked={checked} onChange={(e) => setChecked(e.target.checked)} />
+          <span>{paid ? <>I checked the amount and reference above against the customer’s payment confirmation.</> : <>I received <b>{money(due)}</b> from the customer.</>}</span>
+        </label>
+        {error && <ErrorBox>{error}</ErrorBox>}
+        <div className="flex gap-2">
+          <button className="btn-outline flex-1" onClick={onClose}>Not yet</button>
+          <button className="btn-primary flex-1" disabled={!checked || busy} onClick={go}>{busy ? <Loader2 className="size-4 animate-spin" /> : <ShieldCheck className="size-4" />}Verify payment</button>
+        </div>
+      </div>
+    </Modal>
   );
 }
 
@@ -153,7 +241,7 @@ function DeclineDialog({ order, onClose, onConfirm }: { order: Order; onClose: (
       <div className="card relative w-full max-w-sm animate-pop p-5">
         <h2 className="text-lg font-bold">Decline order {order.code}?</h2>
         <p className="mt-1 text-sm text-stone-500">{order.customer.name} gets a text with the reason.</p>
-        <div className="mt-3 flex flex-wrap gap-2">
+        <div className="mt-3 flex flex-wrap gap-2 [&_.btn-primary]:rounded-xl [&_.btn-danger]:rounded-xl [&_.btn-primary]:text-center">
           {REASONS.map((r) => <button key={r} className={`chip text-xs ${reason === r ? 'chip-active' : ''}`} onClick={() => setReason(r)}>{r}</button>)}
         </div>
         <input className="input mt-3" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={200} aria-label="Reason" />
@@ -190,7 +278,7 @@ export function TablesPanel({ token, orders, guard }: { token: string; orders: O
             <button
               className="btn-outline mt-2 w-full !py-2" disabled={t.status === 'available'}
               onClick={async () => { await api(`/staff/tables/${t.id}/free`, { body: {}, token }).catch(guard); load(); }}
-            ><Check className="size-4" />Guests left — free</button>
+            ><Check className="size-4" />Free table</button>
           </div>
         );
       })}
@@ -257,6 +345,7 @@ export function MessagesPanel({ token }: { token: string }) {
 
 /** Upload photos of the real café: "wall photos" hang in the 3D café, "360° panoramas" open in the Photo tour. */
 export function GalleryPanel({ token, guard }: { token: string; guard: (e: unknown) => void }) {
+  const { confirm, toast } = useFeedback();
   const [items, setItems] = useState<GalleryItem[] | null>(null);
   const [kind, setKind] = useState<'photo' | 'panorama'>('photo');
   const [busy, setBusy] = useState(false);
@@ -281,8 +370,8 @@ export function GalleryPanel({ token, guard }: { token: string; guard: (e: unkno
   }
 
   async function remove(g: GalleryItem) {
-    if (!confirm('Delete this photo?')) return;
-    try { await api(`/staff/gallery/${g.id}`, { method: 'DELETE', token }); await load(); } catch (e) { guard(e); setError((e as Error).message); }
+    if (!(await confirm({ message: 'Delete this photo?' }))) return;
+    try { await api(`/staff/gallery/${g.id}`, { method: 'DELETE', token }); await load(); toast('Photo deleted'); } catch (e) { guard(e); setError((e as Error).message); }
   }
 
   const slotFileRef = useRef<HTMLInputElement>(null);
@@ -326,7 +415,7 @@ export function GalleryPanel({ token, guard }: { token: string; guard: (e: unkno
                       <div key={it.id} className="group relative aspect-square overflow-hidden rounded-2xl bg-coffee-50">
                         {/* eslint-disable-next-line @next/next/no-img-element */}
                         <img src={assetUrl(it.url)} alt={`${v.label} photo ${i + 1}`} className="size-full object-cover" />
-                        <button className="absolute right-1 top-1 grid size-7 place-items-center rounded-full bg-white/95 text-red-600 shadow hover:bg-red-50" onClick={() => remove(it)} aria-label={`Delete ${v.label} photo ${i + 1}`}><Trash2 className="size-3.5" /></button>
+                        <button className="absolute right-1 top-1 grid size-7 place-items-center rounded-full bg-red-50 text-red-600 hover:bg-red-100 shadow hover:bg-red-50" onClick={() => remove(it)} aria-label={`Delete ${v.label} photo ${i + 1}`}><Trash2 className="size-3.5" /></button>
                       </div>
                     ) : (
                       <button key={i} disabled={busy || full} onClick={() => { setSlot(v.key); slotFileRef.current?.click(); }} className="grid aspect-square place-items-center rounded-2xl border-2 border-dashed border-coffee-200 text-coffee-400 transition hover:border-coffee-500 hover:bg-coffee-50 hover:text-coffee-700 disabled:opacity-50" aria-label={`Add ${v.label} photo`}>
@@ -373,7 +462,7 @@ export function GalleryPanel({ token, guard }: { token: string; guard: (e: unkno
                 <img src={assetUrl(g.url)} alt="Café photo" loading="lazy" className="aspect-[4/3] w-full object-cover" />
                 <div className="flex items-center gap-2 p-2.5">
                   <p className="min-w-0 flex-1 text-[11px] text-stone-500">{g.kind === 'panorama' ? '360° panorama' : 'Wall photo'}</p>
-                  <button className="grid size-8 place-items-center rounded-lg text-red-600 hover:bg-red-50" onClick={() => remove(g)} aria-label="Delete photo"><Trash2 className="size-4" /></button>
+                  <button className="grid size-8 place-items-center rounded-lg bg-red-50 text-red-600 hover:bg-red-100" onClick={() => remove(g)} aria-label="Delete photo"><Trash2 className="size-4" /></button>
                 </div>
               </li>
             ))}

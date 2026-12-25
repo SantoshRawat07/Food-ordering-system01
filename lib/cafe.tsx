@@ -20,6 +20,9 @@ interface CafeCtx {
   add: (id: string) => void;
   dec: (id: string) => void;
   setNote: (id: string, note: string) => void;
+  /** Put exactly `qty` of an item in the cart (0 removes it) with a note. */
+  setLine: (id: string, qty: number, note?: string) => void;
+  remove: (id: string) => void;
   clear: () => void;
 }
 
@@ -76,6 +79,12 @@ export function CafeProvider({ children }: { children: ReactNode }) {
     return next;
   }), []);
   const setNote = useCallback((id: string, note: string) => setCart((c) => (c[id] ? { ...c, [id]: { ...c[id], note: note.slice(0, 140) } } : c)), []);
+  const setLine = useCallback((id: string, qty: number, note = '') => setCart((c) => {
+    const next = { ...c };
+    if (qty <= 0) delete next[id]; else next[id] = { qty: Math.min(20, Math.floor(qty)), note: note.slice(0, 140) };
+    return next;
+  }), []);
+  const remove = useCallback((id: string) => setCart((c) => { const n = { ...c }; delete n[id]; return n; }), []);
   const clear = useCallback(() => setCart({}), []);
 
   const value = useMemo<CafeCtx>(() => {
@@ -91,9 +100,9 @@ export function CafeProvider({ children }: { children: ReactNode }) {
       count: lines.reduce((s, l) => s + l.qty, 0),
       subtotal: Math.round(lines.reduce((s, l) => s + l.item.price * l.qty, 0) * 100) / 100,
       qtyOf: (id) => cart[id]?.qty || 0,
-      add, dec, setNote, clear,
+      add, dec, setNote, setLine, remove, clear,
     };
-  }, [cfg, categories, menu, error, cart, add, dec, setNote, clear]);
+  }, [cfg, categories, menu, error, cart, add, dec, setNote, setLine, remove, clear]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

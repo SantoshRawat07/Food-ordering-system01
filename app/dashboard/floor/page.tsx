@@ -1,5 +1,6 @@
 'use client';
 
+import { useFeedback } from '@/lib/feedback';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Loader2, MousePointerClick, Pencil, Plus, Trash2, Users } from 'lucide-react';
 import { api } from '@/lib/api';
@@ -21,6 +22,7 @@ function size(t: { shape: Row['shape']; seats: number }) {
 }
 
 export default function FloorAdmin() {
+  const { confirm, toast } = useFeedback();
   const { token, guard } = useDash();
   const [tables, setTables] = useState<Row[] | null>(null);
   const [sel, setSel] = useState<number | 'new' | null>(null);
@@ -68,9 +70,10 @@ export default function FloorAdmin() {
   }
 
   async function remove() {
-    if (typeof sel !== 'number' || !confirm(`Delete table ${d.label}? Its printed QR code will stop working.`)) return;
+    if (typeof sel !== 'number') return;
+    if (!(await confirm({ message: `Delete table ${d.label}? Its printed QR code will stop working.` }))) return;
     setBusy(true); setError(null);
-    try { await api(`/admin/tables/${sel}`, { method: 'DELETE', token }); await load(); setSel(null); } catch (err) { guard(err); setError((err as Error).message); } finally { setBusy(false); }
+    try { await api(`/admin/tables/${sel}`, { method: 'DELETE', token }); await load(); setSel(null); toast(`Table ${d.label} deleted`); } catch (err) { guard(err); setError((err as Error).message); toast((err as Error).message, 'error'); } finally { setBusy(false); }
   }
 
   return (

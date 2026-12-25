@@ -35,7 +35,7 @@ export default function QrSheet() {
         <>
           <div className="mb-4 grid gap-4 sm:grid-cols-2">
             <Card tone="soft" icon={<Wifi className="size-5" />} title="Free Wi-Fi" sub={`Network: ${sheet.wifi.ssid}${sheet.wifi.password ? ` · Password: ${sheet.wifi.password}` : ''}`} src={sheet.wifi.dataUrl} hint="Scan to connect" />
-            <Card tone="soft" icon={<CalendarClock className="size-5" />} title="Order ahead & book" sub="Share online, on socials or at the door" src={sheet.booking.dataUrl} hint="Scan to pre-order" />
+            <Card tone="soft" icon={<CalendarClock className="size-5" />} title="Reservations & ordering" sub="Share online, on socials or at the door" src={sheet.booking.dataUrl} hint="Scan to pre-order" />
           </div>
           <div className="grid grid-cols-2 gap-4 md:grid-cols-3">
             {sheet.tables.map((t) => (

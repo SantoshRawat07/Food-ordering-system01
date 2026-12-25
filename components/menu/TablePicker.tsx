@@ -6,11 +6,11 @@ import { ArrowLeft, ArrowRight, Armchair, Eye, EyeOff, Hand, MousePointerClick, 
 import { api, assetUrl, listen, type GalleryItem } from '@/lib/api';
 import { useCafe } from '@/lib/cafe';
 import type { CafeTable, TableStatus } from '@/lib/types';
-import type { BoardRow } from './cafe3d/textures';
-import type { GalleryPhoto } from './cafe3d/CafeScene';
-import { Spinner } from './ui';
+import type { BoardRow } from '@/components/cafe3d/textures';
+import type { GalleryPhoto } from '@/components/cafe3d/CafeScene';
+import { Spinner } from '@/components/ui';
 
-const CafeScene = dynamic(() => import('./cafe3d/CafeScene'), { ssr: false, loading: () => <Spinner label="Building the café…" /> });
+const CafeScene = dynamic(() => import('@/components/cafe3d/CafeScene'), { ssr: false, loading: () => <Spinner label="Building the café…" /> });
 
 const STATUS: Record<TableStatus, { label: string; dot: string; chip: string }> = {
   available: { label: 'Available', dot: 'bg-green-500', chip: 'bg-green-100 text-green-800' },
@@ -35,6 +35,8 @@ export function TablePicker({ at, selectedId, onSelect, action, heightClass = 'h
   const [tables, setTables] = useState<CafeTable[]>([]);
   const [seatId, setSeatId] = useState<number | null>(null);
   const [gl, setGl] = useState<boolean | null>(null);
+  const [wide, setWide] = useState(false); // the 3D café is hidden on phones
+  useEffect(() => { const q = window.matchMedia('(min-width: 768px)'); const f = () => setWide(q.matches); f(); q.addEventListener('change', f); return () => q.removeEventListener('change', f); }, []);
   const [minSeats, setMinSeats] = useState(0);
   const [hintGone, setHintGone] = useState(false);
   const [gallery, setGallery] = useState<GalleryItem[]>([]);
@@ -79,12 +81,12 @@ export function TablePicker({ at, selectedId, onSelect, action, heightClass = 'h
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
-      <div className={`relative overflow-hidden rounded-3xl border border-coffee-100 bg-coffee-50 shadow-soft ${heightClass}`}>
+      <div className={`relative hidden overflow-hidden rounded-3xl border border-coffee-100 bg-coffee-50 shadow-soft md:block ${heightClass}`}>
         {gl === false ? (
           <div className="grid h-full place-items-center p-8 text-center text-sm text-stone-600">
             <div><Armchair className="mx-auto mb-3 size-10 text-coffee-600" />3D view isn’t supported on this device.<br />Pick a table from the list instead.</div>
           </div>
-        ) : gl ? (
+        ) : gl && wide ? (
           <CafeScene tables={tables} selectedId={selectedId} seatId={seatId} onSelect={onSelect} photos={photos} board={board} />
         ) : null}
 

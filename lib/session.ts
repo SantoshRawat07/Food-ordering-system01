@@ -14,9 +14,15 @@ const write = (key: string, value: unknown) => {
 
 export interface MyOrder { id: string; code: string; at: string; type: 'dine-in' | 'preorder'; table: string }
 
+export const ORDERS_EVENT = 'gl-orders-change';
 export const getMyOrders = () => read<MyOrder[]>('gl-orders', []);
 export function rememberOrder(o: MyOrder) {
-  write('gl-orders', [o, ...getMyOrders().filter((x) => x.id !== o.id)].slice(0, 12));
+  write('gl-orders', [o, ...getMyOrders().filter((x) => x.id !== o.id)].slice(0, 30));
+  window.dispatchEvent(new Event(ORDERS_EVENT));
+}
+export function forgetOrder(id: string) {
+  write('gl-orders', getMyOrders().filter((x) => x.id !== id));
+  window.dispatchEvent(new Event(ORDERS_EVENT));
 }
 
 export const getCustomer = () => read<{ name: string; phone: string }>('gl-customer', { name: '', phone: '' });
