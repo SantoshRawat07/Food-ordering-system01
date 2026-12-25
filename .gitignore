@@ -7,10 +7,9 @@ node_modules
 out
 next-env.d.ts
 
-# secrets / local config - never commit. Copy .env.example to .env.local
+# secrets / local config - never commit. Create your own .env
 .env
 .env.*
-!.env.example
 
 # misc
 *.tsbuildinfo
@@ -24,3 +23,4 @@ Thumbs.db
 
 # deployment blueprint (kept local)
 render.yaml
+

@@ -18,12 +18,12 @@ A full-stack café system: **Next.js** (App Router, Tailwind, lucide icons, reac
 
 ## Run it
 
-Requires Node 22.9+. **`backend/` and `frontend/` are two independent projects** — each has its own `package.json`, `node_modules`, `.gitignore`, `.env.example` and `render.yaml`, and can live in its own Git repository. Run them in two terminals:
+Requires Node 22.9+. **`backend/` and `frontend/` are two independent projects** — each has its own `package.json`, `node_modules`, `.gitignore`, `.env` and `render.yaml`, and can live in its own Git repository. Run them in two terminals:
 
 ```bash
 # terminal 1 - API on :4000
 cd backend
-cp .env.example .env        # optional for local development
+# create backend/.env (see "Configuration" below) - optional for local development
 npm install
 npm run dev
 
@@ -65,10 +65,37 @@ Put nginx / Caddy in front for HTTPS (proxy the site host to :3000 and the API h
 ## Menu photos
 Static photos live in `frontend/public/assets/menu/<item-id>.jpg`. Food items without a photo are left off the menu automatically; drinks without one show an icon.
 
-## Configuration (`backend/.env`, see `.env.example`)
-`PUBLIC_URL`, `STAFF_PIN`, `CAFE_NAME`, `CURRENCY` (default `NRs`), `TAX_RATE` (default `0.13`), `WIFI_*`, `TWILIO_*`.
-Gallery uploads are stored in `backend/data/uploads/`.
-Menu and table layout (incl. 3D positions and view direction) live in `backend/src/db/data.js`.
+## Configuration — `.env` files only (never committed)
+Both projects read a plain **`.env`** file in their own folder (it is git-ignored). There is no `.env.example`; this section is the reference.
+
+**`backend/.env`** (loaded automatically by `npm run dev` / `npm start`)
+```
+PORT=4000
+NODE_ENV=development            # "production" on the server
+PUBLIC_URL=                     # production: https://your-website (must be https). Local: leave empty (uses your LAN IP)
+TRUST_PROXY=1                   # production behind Render/Railway/Fly
+DB_FILE=/var/data/db.json       # production: a persistent disk; uploads go next to it
+CORS_ORIGINS=                   # optional extra website origins, comma separated
+ADMIN_PASSWORD=                 # first start only: password of the seeded "admin" account (8+ chars)
+STAFF_PIN=                      # first start only: password of the seeded "staff" account (8+ chars)
+CAFE_NAME=Greenleaf Café
+CURRENCY=NRs
+TAX_RATE=0.13
+WIFI_SSID=Greenleaf-Guest
+WIFI_PASSWORD=
+WIFI_SECURITY=WPA               # WPA | WEP | nopass
+CAFE_PHONE=  CAFE_EMAIL=  CAFE_ADDRESS=  CAFE_HOURS=  CAFE_MAP_URL=   # or edit in Dashboard → Settings
+TWILIO_ACCOUNT_SID=  TWILIO_AUTH_TOKEN=  TWILIO_FROM=                 # optional real SMS
+ALLOW_DEMO_DATA=                # production only: 1 = allow the sample-orders button
+```
+
+**`frontend/.env`** (read at build time)
+```
+NEXT_PUBLIC_API_URL=            # empty in development; production: https://your-api (rebuild after changing)
+```
+On Render, put the same values in each service's *Environment* tab instead of a file.
+
+Gallery uploads are stored in `backend/data/uploads/`. Menu and table layout live in the database (first-run seed: `backend/src/db/data.js`).
 
 ## Project layout
 ```
@@ -115,7 +142,7 @@ greenleaf-cafe/
 │  │  └─ services/          notify (SMS), realtime (SSE), uploads
 │  ├─ test/smoke.mjs        end-to-end API check
 │  ├─ data/                 db.json + uploads (git-ignored)
-│  ├─ .env.example, .gitignore, render.yaml
+│  ├─ .env (git-ignored), .gitignore, render.yaml
 ├─ frontend/                Next.js app
 │  ├─ app/                  routes (customer pages, /dashboard, /staff)
 │  ├─ components/
@@ -127,6 +154,6 @@ greenleaf-cafe/
 │  │  └─ dashboard/         staff/admin shell, panels, charts
 │  ├─ lib/                  api client, session, types, helpers
 │  ├─ public/               images and icons
-│  └─ .env.example, .gitignore, render.yaml
+│  └─ .env (git-ignored), .gitignore, render.yaml
 
 ```
